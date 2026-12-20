@@ -2,23 +2,50 @@
 
 Port experimental do driver Wi-Fi **Qualcomm FastConnect 7800 / NCM865** para **Windows 10 x64, build 19045**, usando a interface de driver WDI. O projeto reúne o código do miniport, as ferramentas de diagnóstico e os testes usados para verificar inicialização, associação, conectividade e desempenho.
 
+## Requisito de instalação
+
+**O pacote atual só funciona com o Modo de Teste do Windows (`TESTSIGNING`) habilitado.** O driver roda no kernel e o pacote usa um certificado de desenvolvimento. Com o Modo de Teste desativado, o Windows 10 x64 exige uma assinatura de kernel aceita pela política normal. Confiar localmente no certificado de desenvolvimento ou executar o instalador como administrador não substitui essa assinatura. [Política de assinatura do kernel](https://learn.microsoft.com/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-)
+
+Em um terminal elevado, use `bcdedit.exe /set TESTSIGNING ON` e reinicie. O modo vale para a inicialização do Windows inteira, permite carregar outros drivers com assinatura de teste e exibe uma marca d’água. O Secure Boot pode bloquear essa alteração. Se for necessário desativá-lo no UEFI, isso reduz a proteção da inicialização e pode fazer o BitLocker solicitar a chave de recuperação. Antes de alterar o UEFI, tenha a chave disponível e siga o procedimento de suspensão temporária do BitLocker. Com Integridade de Memória (HVCI) ativa, o binário ainda precisa ter assinatura de teste. [Modo de Teste e HVCI](https://learn.microsoft.com/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) · [Secure Boot e BitLocker](https://learn.microsoft.com/windows-hardware/drivers/install/whql-test-signature-program)
+
+Para sair do modo, execute `bcdedit.exe /set TESTSIGNING OFF` em terminal elevado e reinicie. Sem um pacote assinado para o modo normal, conte com outra interface para acessar a rede após o reinício.
+
 ## Estado do port
 
-A **v0.100.152** é a última versão com validação em hardware registrada em [PORT.md](PORT.md). Nessa rodada, o adaptador iniciou com PnP 0, listou redes, associou em **802.11n a 2,4 GHz com WPA2-CCMP** e completou duas consultas HTTPS pela própria NCM865. O Windows reconheceu a capacidade 802.11ac. O bloco de 80 MHz em 5 GHz observado naquela rede foi classificado como restrito pelas regras do firmware, e a conexão usou a alternativa de 2,4 GHz.
+A [pré-release v0.100.203](https://github.com/pyetrosafe/win10-wdi-ncm865-wifi/releases/tag/v0.100.203) é a versão mais recente validada em hardware. No Windows 10 x64 build 19045, a NCM865 iniciou com PnP 0 e encontrou cinco redes. Após uma queda na primeira conexão, a reconexão em **5 GHz, 802.11ac, canal 149, WPA2-CCMP** passou em cinco sondas HTTPS pela própria placa. O build e os 29 testes automatizados passaram. Esta versão solicita recuperação ao Windows se o worker IPCR encerrar inesperadamente com a porta ativa e registra o evento ETW `session-worker-exit`. [Validação e histórico](PORT.md)
 
-O código atual identifica a **v0.100.153** no [INF](src/wdi/ncm865-diag.inf) e acrescenta diagnóstico da restrição de canal. A versão do código-fonte, o pacote instalado e a versão validada em hardware podem ser diferentes. O topo de [PORT.md](PORT.md) registra o estado de cada etapa, e [PLAN.md](PLAN.md) acompanha os critérios de conclusão.
+### Diferenças em relação ao driver original
+
+O driver original usa **WiFiCx**, disponível a partir do Windows 11. O port usa **WDI** no Windows 10 e implementa um subconjunto das capacidades da placa. A tabela compara o port com as capacidades publicadas para o FastConnect 7800. O suporte efetivo no driver original também depende da versão do Windows, do ponto de acesso e das regras regionais. [Modelos de driver do Windows](https://learn.microsoft.com/windows-hardware/drivers/ddi/_netvista) · [Especificações do FastConnect 7800](https://www.qualcomm.com/wi-fi/products/fastconnect/fastconnect-7800)
+
+| Recurso | Port WDI no Windows 10 | FastConnect 7800 com o driver original |
+| --- | --- | --- |
+| Bandas e padrões | 2,4 e 5 GHz. 802.11n e 802.11ac verificados em hardware. | 2,4, 5 e 6 GHz, com Wi-Fi 6, 6E e 7 além dos padrões anteriores. |
+| Largura de canal e múltiplos enlaces | Até 80 MHz em 5 GHz, sujeito às regras regionais. MLO indisponível. | Até 320 MHz e MLO em configurações compatíveis. |
+| Segurança Wi-Fi | WPA2-Personal com CCMP validado. WPA3 e proteção de quadros de gerenciamento indisponíveis no port atual. | WPA3-Personal, WPA3-Enterprise e proteção de quadros de gerenciamento constam das capacidades da plataforma. |
+
+O projeto cobre apenas a função Wi-Fi. Bluetooth fica fora do escopo.
+
+### Problemas conhecidos
+
+- **Inicialização intermitente com Código 10.** A negociação do firmware pode parar antes de `memReady` com `0xC0000185` e três respostas QMI para quatro mensagens enviadas. A tentativa interna de recuperação funcionou na instalação da v0.100.203, mas a falha já persistiu após reiniciar o dispositivo.
+- **Varredura vazia após falha do worker.** A v0.100.203 solicita recuperação via WDI. Ainda falta reproduzir a saída inesperada em hardware e confirmar que a varredura volta automaticamente.
+- **Quedas de conexão.** A primeira associação da validação da v0.100.203 caiu após uma sonda HTTPS bem-sucedida. A reconexão funcionou, mas a causa da queda continua aberta.
+- **Desempenho variável.** O download e a latência sob carga variam entre rodadas e navegadores. A meta foi atingida no ensaio com Firefox. O ensaio pareado no Chromium ficou acima da referência em latência sob upload. [Histórico](PORT.md) · [Critérios de desempenho](PLAN.md)
 
 ### Desempenho
 
-Os resultados de Speedtest em [SPEEDTEST_RESULTS.md](tests/SPEEDTEST_RESULTS.md) distinguem o Wi-Fi direto da referência por tethering USB. Na medição manual da v0.100.201, a placa atingiu 279,82/330,79 Mbps e registrou 3/8/62 ms de latência. A medição individual complementa a comparação em [METRICS.md](METRICS.md).
+A **v0.100.203 atingiu a meta de desempenho no Firefox 162.0.1**. O ensaio usou Speedtest Web Multi em Life Tecnologia (Marília), pela mesma rede Wi-Fi, com três rodadas válidas por interface e saída conferida por rota e conexões TCP.
 
-| Medição | Download | Upload | Latência ociosa | Sob download | Sob upload |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Tethering USB de referência | 337,43 Mbps | 316,11 Mbps | 5 ms | 87 ms | 64 ms |
-| NCM865, primeira medição | 0,93 Mbps | 0,27 Mbps | 1.409 ms | 2.191 ms | 4.111 ms |
-| NCM865, medição mais recente | 32,97 Mbps | 28,86 Mbps | 4 ms | 9 ms | 355 ms |
+| Mediana | NCM865 | Tethering USB |
+| --- | ---: | ---: |
+| Download | **415,23 Mbps** | 337,78 Mbps |
+| Upload | **324,04 Mbps** | 260,89 Mbps |
+| Latência ociosa | **4 ms** | 5 ms |
+| Latência sob download | **12 ms** | 86 ms |
+| Latência sob upload | **64 ms** | 77 ms |
 
-A meta é **300 Mbps ou mais nos dois sentidos** e **menos de 100 ms nas três latências**, com medição pela NCM865 em condições comparáveis à referência. As sondas HTTPS curtas registradas em [PORT.md](PORT.md) ajudam a comparar versões do driver e usam uma metodologia própria.
+A placa atingiu **122,9% da referência em download** e **124,2% em upload**, com latências menores nas três condições. Em outro ensaio, com o Chromium, a latência sob upload ficou em **178 ms na NCM865** e **129 ms no USB**. Uma comparação separada somente na placa, com três rodadas por navegador, mediu **64 ms no Firefox** e **206 ms no Chrome**. O resultado de aprovação refere-se ao Firefox e às condições registradas. [Rodadas](tests/SPEEDTEST_RESULTS.md) · [Métricas](METRICS.md) · [Critérios](PLAN.md)
 
 ## Estrutura do workspace
 
@@ -29,7 +56,7 @@ A meta é **300 Mbps ou mais nos dois sentidos** e **menos de 100 ms nas três l
 | [`src/tools/`](src/tools/) | Leitores de rastreio, sondas de conectividade e ferramentas de validação. |
 | [`src/tests/`](src/tests/) | Stubs usados em testes sem o driver carregado. |
 | [`tests/`](tests/) | Evidências de teste revisadas para versionamento. |
-| [Pacote original do Windows 11](<Qualcomm NCM865 WIFI Drivers_3.1.0.1430/>) | Arquivos do fornecedor usados como referência e como origem de arquivos necessários ao empacotamento. |
+| `Qualcomm NCM865 WIFI Drivers_3.1.0.1430/` (pasta local) | Pacote original do Windows 11 usado como referência e como origem de arquivos necessários ao empacotamento. |
 | [`PLAN.md`](PLAN.md) e [`PORT.md`](PORT.md) | Plano de trabalho, estado atual e histórico técnico. |
 | [`.scripts/`](.scripts/) | Automação local de desenvolvimento. |
 
@@ -87,29 +114,35 @@ Um quinto argumento opcional define outra pasta de saída. Caminhos relativos de
 
 ### Instalação e publicação
 
-A tag `v0.100.201` preserva o código da versão medida. Para publicar o código, envie essa tag ao GitHub e crie uma pre-release a partir dela. O GitHub fornece os arquivos de código automaticamente. Para anexar um pacote binário, confirme as permissões de redistribuição do firmware, dos dados de placa, do microcódigo e da base regulatória.
+A [pré-release v0.100.203](https://github.com/pyetrosafe/win10-wdi-ncm865-wifi/releases/tag/v0.100.203) disponibiliza o código-fonte. O ZIP completo fica local enquanto a autorização para redistribuir o firmware, os dados da placa, o microcódigo e a base regulatória estiver pendente.
 
-Para preparar uma submissão sem certificado de desenvolvimento, execute o empacotador na revisão da tag, com o WDK e os mesmos insumos do pacote validado.
+Com um pacote de teste preparado localmente, crie o instalador gráfico a partir da raiz. Informe o caminho absoluto do diretório do pacote em `$pacote` e o diretório de saída em `$saida`.
+
+```powershell
+.\src\tools\build-installer.cmd unsigned $pacote $saida
+```
+
+O argumento `unsigned` deixa apenas o **executável do instalador** sem assinatura. O driver e seu catálogo conservam as assinaturas do pacote de origem. Mantenha o executável junto aos sete arquivos do driver ao criar o ZIP. Para instalar, extraia todos os arquivos e execute `NCM865 Wi-Fi Driver Installer.exe`. Ele solicita elevação e chama o PnPUtil. Confira a versão ativa no Gerenciador de Dispositivos, pois o Windows pode manter outro driver com classificação superior. O executável foi compilado e o conteúdo do ZIP foi conferido por hash. A instalação pelo executável ainda precisa de validação de ponta a ponta.
+
+Para preparar uma submissão de assinatura, gere o pacote com os mesmos insumos da versão validada.
 
 ```powershell
 .\src\package.cmd unsigned unused $firmwareValidado $regdbPci
 ```
 
-O pacote precisa de assinatura aceita pelo kernel para funcionar com o modo de teste desativado. Para validação no Windows 10 Desktop, a Microsoft oferece assinatura por atestação no Partner Center, com conta no Hardware Developer Program e certificado EV associado. Para distribuição de produção, use o fluxo de compatibilidade com HLK. [Opções de assinatura da Microsoft](https://learn.microsoft.com/windows-hardware/drivers/dashboard/driver-signing-offerings)
-
-Depois de receber o pacote da Microsoft, confira o catálogo e o binário com a política de assinatura do kernel e execute o instalador em um terminal elevado. O instalador usa o PnPUtil e preserva o resultado da instalação. Se já houver um driver com classificação superior, confirme no Gerenciador de Dispositivos qual versão ficou selecionada.
+A instalação no modo normal depende de assinatura aceita pelo kernel. A Microsoft descreve os fluxos de assinatura por atestação para testes e de compatibilidade com HLK para distribuição. Depois de receber o pacote assinado, verifique o catálogo e o binário antes de instalar em terminal elevado. [Opções de assinatura da Microsoft](https://learn.microsoft.com/windows-hardware/drivers/dashboard/driver-signing-offerings)
 
 ```powershell
 signtool.exe verify /kp /c .\pacote\ncm865-diag.cat .\pacote\ncm865-diag.sys
 .\src\tools\install-ncm865.cmd .\pacote
 ```
 
-Com o pacote oficial instalado e uma conexão de reserva disponível, desative o modo de teste com `bcdedit.exe /set TESTSIGNING OFF` em terminal elevado e reinicie. Confirme a versão carregada, PnP, varredura, WPA2 e HTTPS pela placa. [Política de assinatura do kernel](https://learn.microsoft.com/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) · [Configuração TESTSIGNING](https://learn.microsoft.com/windows-hardware/drivers/install/the-testsigning-boot-configuration-option)
+Depois de desativar o Modo de Teste e reiniciar, confirme a versão carregada, o estado PnP, a varredura, a associação WPA2 e o acesso HTTPS pela própria placa.
 
 ## Automação e continuidade
 
 - **Regras comuns.** [`AGENTS.md`](AGENTS.md) fica na raiz e reúne as regras do projeto, como validação, registro de evidências, segurança de DMA e privacidade.
-- **Codex.** Em um workspace confiável, [`.codex/config.toml`](.codex/config.toml) direciona o Codex para [`.codex/WORKFLOW.md`](.codex/WORKFLOW.md), que define a execução autônoma do plano e o procedimento de reinício. [`continuous-work.ps1`](.scripts/continuous-work.ps1) retoma esse fluxo a partir da raiz. Para uso manual, informe `-SessionId`. Para a tarefa agendada, salve o ID em `.scripts/codex-session.local`, ignorado pelo Git. [`continuous-work-task-schedule.ps1`](.scripts/continuous-work-task-schedule.ps1) registra a tarefa `CodexDriverNCM865` ou atualiza apenas sua ação. A tarefa dispara no logon e executa o script diretamente no PowerShell. A retomada depende de uma sessão válida do Codex e de internet disponível. Use `-WhatIf` para conferir a operação sem aplicá-la.
+- **Codex.** Em um workspace confiável, [`.codex/config.toml`](.codex/config.toml) direciona o Codex para [`.codex/WORKFLOW.md`](.codex/WORKFLOW.md), que define a execução autônoma do plano e o procedimento de reinício. [`continuous-work.ps1`](.scripts/continuous-work.ps1) retoma esse fluxo a partir da raiz. Para uso manual, informe `-SessionId`. Para a tarefa agendada, salve o ID em `.scripts/codex-session.local`, ignorado pelo Git. [`continuous-work-task-schedule.ps1`](.scripts/continuous-work-task-schedule.ps1) registra a tarefa configurada no script ou atualiza apenas sua ação. A tarefa dispara no logon e executa o script diretamente no PowerShell. A retomada depende de uma sessão válida do Codex e de internet disponível. Use `-WhatIf` para conferir a operação sem aplicá-la.
 - **OpenCode.** [`opencode.json`](opencode.json) carrega [`.opencode/AGENTS.md`](.opencode/AGENTS.md) junto às regras comuns desde o início da sessão. [Documentação de instruções do OpenCode](https://opencode.ai/docs/instructions/).
 - **Rotação de modelos.** [`rotate-agents.ps1`](.scripts/rotate-agents.ps1) coordena sessões OpenCode e pode chamar o Antigravity conforme a fila configurada. Usa [`PORT.md`](PORT.md) para o handoff e mantém o estado local em `.scripts/agent-cooldowns.json`. As instruções do Antigravity estão em [`.gemini/GEMINI.md`](.gemini/GEMINI.md).
 

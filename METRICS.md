@@ -4,9 +4,9 @@ Registro compacto conforme os itens 4 e 7 do `PLAN.md`. Medições padrão: Spee
 
 ## Log de tethering
 
-Referência atual = mediana dos **3 últimos registros válidos** abaixo. Reaproveitar por até **6 horas** contadas do último teste registrado; só refazer o teste do tethering quando o prazo expirar (ou quando servidor, ponto de acesso ou canal tornarem a referência não comparável), acrescentando uma nova linha ao final.
+Calcule a referência a partir de três rodadas novas do ensaio em avaliação, com o mesmo navegador, versão e condições usados para medir a NCM865. As entradas antigas sem navegador identificado ficam como histórico.
 
-`data_hora | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | servidor | banda/PHY/canal`
+`data_hora | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | servidor | navegador e versão | banda/PHY/canal`
 
 2026-12-18 01:13:39 | 335,10 | 320,88 | 4 | 108 | 171 | Life Tecnologia (Marília) | 5 GHz/802.11ac/149
 2026-12-18 01:21:54 | 337,90 | 319,53 | 4 | 97 | 173 | Life Tecnologia (Marília) | 5 GHz/802.11ac/149
@@ -14,11 +14,21 @@ Referência atual = mediana dos **3 últimos registros válidos** abaixo. Reapro
 
 2026-12-18 01:34:26 | 333,44 | 317,92 | 5 | 104 | 164 | Life Tecnologia (Marília) | 5 GHz/802.11ac/149
 
-**Referência atual (mediana dos 3 últimos):** download **337,90 Mbps**, upload **319,53 Mbps**, latências ociosa/download/upload **5/104/164 ms**. Validade: até 2026-12-18 07:34:26. As três linhas iniciais foram semeadas das medições pareadas das versões v0.100.198, v0.100.199 e v0.100.200; o horário é o do commit que registrou cada medição. Medições pareadas anteriores permanecem em `PORT.md`.
+2026-12-19 23:40:43 | 330,12 | 321,22 | 5 | 81 | 151 | Life Tecnologia (Marília) | mesma rede Wi-Fi; rádio do telefone não aferido
+2026-12-19 23:42:25 | 329,39 | 302,89 | 5 | 83 | 129 | Life Tecnologia (Marília) | mesma rede Wi-Fi; rádio do telefone não aferido
+2026-12-19 23:44:16 | 337,87 | 299,21 | 4 | 85 | 114 | Life Tecnologia (Marília) | mesma rede Wi-Fi; rádio do telefone não aferido
+
+**Referência do ensaio Chromium em 19/12:** 330,12/302,89 Mbps e 5/83/129 ms, mediana de três rodadas. A NCM865 chegou a 354,46/295,60 Mbps e 3/9/178 ms nesse ensaio.
+
+2026-12-19 23:57:56 | 337,78 | 259,43 | 5 | 90 | 78 | Life Tecnologia (Marília) | Firefox 162.0.1 | mesma rede Wi-Fi; rádio do telefone não aferido
+2026-12-19 23:58:38 | 336,75 | 260,89 | 4 | 86 | 77 | Life Tecnologia (Marília) | Firefox 162.0.1 | mesma rede Wi-Fi; rádio do telefone não aferido
+2026-12-19 23:59:21 | 337,82 | 263,92 | 5 | 85 | 72 | Life Tecnologia (Marília) | Firefox 162.0.1 | mesma rede Wi-Fi; rádio do telefone não aferido
+
+**Referência do ensaio Firefox em 19/12:** 337,78/260,89 Mbps e 5/86/77 ms, mediana de três rodadas feitas após o bloco da NCM865.
 
 ## Versões -> métricas da NCM865
 
-`versão | data | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | rodadas | servidor | observação`
+`versão | data | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | rodadas | servidor | navegador e versão | observação`
 
 v0.100.133 | 2026-12-16 | 0,93 | 0,27 | 1409 | 2191 | 4111 | 1 | Life Tecnologia (Marília) | linha de base; triagem
 v0.100.160 | 2026-12-17 | 57,05 | 44,18 | 3 | 5 | 412 | 1 | Life Tecnologia (Marília) | referência inicial do PLAN.md; triagem
@@ -61,16 +71,20 @@ v0.100.198 | 2026-12-18 | 173,33 | 230,34 | 3 | 5 | 178 | 1 | Life Tecnologia (M
 v0.100.199 | 2026-12-18 | 208,48 | 228,09 | 3 | 6 | 223 | 1 | Life Tecnologia (Marília) | triagem pareada
 v0.100.200 | 2026-12-18 | 205,73 | 247,81 | 3 | 6 | 179 | 1 | Life Tecnologia (Marília) | triagem pareada
 
-Sem linha: v0.100.181 (falhou na validação WPA2/HTTPS). Quando há mais de uma rodada sem mediana publicada, a linha usa a primeira rodada do protocolo e registra as demais em `observação`. A `data` é a data do commit que registrou a medição em `PORT.md`. Sondas HTTPS e versões anteriores à v0.100.160 não são incluídas por usarem metodologia não comparável ao Speedtest Web; consulte `PORT.md` se necessário.
+Sem linha: v0.100.181 (falhou na validação WPA2/HTTPS). Quando há mais de uma rodada sem mediana publicada, a linha usa a primeira rodada do protocolo e registra as demais em `observação`. A `data` indica o dia da medição quando disponível. Parte das entradas antigas usa a data do commit em `PORT.md`. Sondas HTTPS e versões anteriores à v0.100.160 não são incluídas por usarem metodologia não comparável ao Speedtest Web; consulte `PORT.md` se necessário.
 
 v0.100.201 | 2026-12-18 | 171,77 | 304,38 | 3 | 6 | 216,5 | 2 | Life Tecnologia (Marília) | mediana de triagem de duas rodadas
+v0.100.203 | 2026-12-19 | 354,46 | 295,60 | 3 | 9 | 178 | 3 | Life Tecnologia (Marília) | Chromium automatizado | mediana de rodadas novas pareadas; 107,4%/97,6% da vazão USB; latência sob upload acima dos 129 ms da referência
+
+v0.100.203 | 2026-12-19 | 415,23 | 324,04 | 4 | 12 | 64 | 3 | Life Tecnologia (Marília) | Firefox 162.0.1 | meta atingida; 122,9%/124,2% da vazão USB; latências abaixo da referência
+v0.100.203 | 2026-12-19 | 432,93 | 307,70 | 3 | 16 | 206 | 3 | Life Tecnologia (Marília) | Chrome 159.0.8154.108 | comparação de navegadores somente na NCM865
 
 ## Melhores resultados por métrica (entre as linhas acima)
 
-- **Download:** 287,94 Mbps — v0.100.195 (triagem de 1 rodada). Melhor mediana de 3 rodadas: 237,11 Mbps — v0.100.193.
-- **Upload:** 304,38 Mbps — v0.100.201 (mediana de 2 rodadas). Melhor mediana de 3 rodadas: 207,98 Mbps — v0.100.193.
+- **Download:** 432,93 Mbps — v0.100.203 no Chrome (mediana de 3 rodadas na placa). No ensaio com referência USB, 415,23 Mbps no Firefox.
+- **Upload:** 324,04 Mbps — v0.100.203 no Firefox (mediana de 3 rodadas).
 - **Latência ociosa:** 3 ms — várias versões (ex.: v0.100.198, v0.100.199, v0.100.200).
 - **Latência sob download:** 5 ms — v0.100.162 e v0.100.198 (triagem de 1 rodada).
 - **Latência sob upload:** 15 ms — v0.100.178 (triagem de 1 rodada; throughput menor). Melhor valor das versões recentes: 157 ms — v0.100.193 (mediana de 3 rodadas).
 
-Atenção: quase todos os extremos acima vêm de triagem de 1 rodada; use-os para orientar a investigação, não como prova de regressão. Compare sempre no mesmo servidor e modo e prefira medianas de 3 rodadas para concluir.
+Atenção: quase todos os extremos acima vêm de triagem de 1 rodada; use-os para orientar a investigação, não como prova de regressão. Compare sempre no mesmo servidor, navegador e modo e prefira medianas de 3 rodadas para concluir.
