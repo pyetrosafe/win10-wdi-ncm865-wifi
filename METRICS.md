@@ -88,3 +88,14 @@ v0.100.203 | 2026-12-19 | 432,93 | 307,70 | 3 | 16 | 206 | 3 | Life Tecnologia (
 - **Latência sob upload:** 15 ms — v0.100.178 (triagem de 1 rodada; throughput menor). Melhor valor das versões recentes: 157 ms — v0.100.193 (mediana de 3 rodadas).
 
 Atenção: quase todos os extremos acima vêm de triagem de 1 rodada; use-os para orientar a investigação, não como prova de regressão. Compare sempre no mesmo servidor, navegador e modo e prefira medianas de 3 rodadas para concluir.
+
+## Diagnóstico complementar com cfbench
+
+20/12/2026 · cfbench 0.4.0 · Cloudflare, IPv4/HTTP 1.1 · NCM865 v0.100.203.0 · três rodadas completas por interface. A rota e as conexões TCP do processo confirmaram a interface. Uma sonda HTTP separada respondeu em GRU.
+
+| Interface | Download (Mbps) | Upload (Mbps) | Ociosa (ms) | Sob download (ms) | Sob upload (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NCM865 | 532,07 | 257,02 | 23,04 | 41,99 | 54,50 |
+| Tethering USB | 309,56 | 214,66 | 15,97 | 34,38 | 54,26 |
+
+A latência sob upload na NCM865 foi **194,43 / 54,50 / 50,43 ms** nas três rodadas. Este ensaio tem metodologia e destino diferentes do Speedtest Web. Consulte as [rodadas individuais](tests/SPEEDTEST_RESULTS.md).

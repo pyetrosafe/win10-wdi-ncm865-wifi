@@ -1,3 +1,4 @@
+[Test - Tethering USB Wi-Fi Android 16-12-2026 10-07-51]
 Download Mbps
 337.43
 
@@ -46,7 +47,6 @@ Claro: [IP omitido]
 Life Tecnologia: Marília
 
 [Test - Wi-Fi NCM865 18-12-2026 23-28-33 — v0.100.201.0, medição manual]
-
 Download Mbps
 279.82
 
@@ -57,6 +57,22 @@ Ping ms
 Idle Latency 3
 Download Latency 8
 Upload Latency 62
+
+Connections: Multi
+Claro: [IP omitido]
+Life Tecnologia: Marília
+
+[Test - Wi-Fi NCM865 19-12-2026 23-22-15 — v0.100.203.0, medição manual]
+Download Mbps
+348.07
+
+Upload Mbps
+319.57
+
+Ping ms
+Idle Latency 3
+Download Latency 8
+Upload Latency 64
 
 Connections: Multi
 Claro: [IP omitido]
@@ -77,3 +93,16 @@ Speedtest Web Multi em Life Tecnologia (Marília), perfis limpos e execução se
 | Tethering USB · Firefox 162.0.1 | 1 | 337,78 | 259,43 | 5 | 90 | 78 |
 | Tethering USB · Firefox 162.0.1 | 2 | 336,75 | 260,89 | 4 | 86 | 77 |
 | Tethering USB · Firefox 162.0.1 | 3 | 337,82 | 263,92 | 5 | 85 | 72 |
+
+## Diagnóstico complementar com cfbench — v0.100.203 — 20/12/2026
+
+Cliente nativo cfbench 0.4.0 contra a Cloudflare em IPv4/HTTP 1.1. Rodadas completas identificadas pela rota e pelas conexões TCP de cada execução. Os ensaios parciais ficaram fora da tabela.
+
+| Interface | Rodada | Download (Mbps) | Upload (Mbps) | Ociosa (ms) | Sob download (ms) | Sob upload (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| NCM865 | 1 | 532,07 | 283,32 | 20,99 | 41,99 | 194,43 |
+| NCM865 | 2 | 513,39 | 254,71 | 23,04 | 54,41 | 54,50 |
+| NCM865 | 3 | 544,41 | 257,02 | 26,26 | 33,38 | 50,43 |
+| Tethering USB | 1 | 318,64 | 187,64 | 16,08 | 37,24 | 23,86 |
+| Tethering USB | 2 | 298,56 | 214,66 | 15,97 | 34,38 | 81,93 |
+| Tethering USB | 3 | 309,56 | 260,26 | 15,88 | 31,09 | 54,26 |
