@@ -1,6 +1,6 @@
 #include <windows.h>
 
-#define NCM_VERSION 0,4,0,0
+#define NCM_VERSION 0,100,203,0
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION NCM_VERSION
@@ -17,11 +17,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "NCM865 Project"
             VALUE "FileDescription",  "NCM865 Wi-Fi Driver Installer"
-            VALUE "FileVersion",      "0.4.0.0"
+            VALUE "FileVersion",      "0.100.203.0"
             VALUE "InternalName",     "ncm865-installer"
             VALUE "OriginalFilename", "NCM865 Wi-Fi Driver Installer.exe"
             VALUE "ProductName",      "NCM865 Wi-Fi Driver for Windows 10"
-            VALUE "ProductVersion",   "0.4.0.0"
+            VALUE "ProductVersion",   "0.100.203.0"
         END
     END
     BLOCK "VarFileInfo"

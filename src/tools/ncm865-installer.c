@@ -1,73 +1,73 @@
-// NCM865 Wi-Fi Driver Installer
-//
-// Small launcher used to run the boot probe with administrator rights. It
-// keeps the UAC consent dialog meaningful: the shell sees a signed program
-// named after the driver instead of a bare shell command.
-
 #include <windows.h>
+#include <shellapi.h>
 #include <wchar.h>
-
-static void LogLine(const wchar_t *text)
-{
-    wchar_t path[MAX_PATH];
-    wchar_t line[1024];
-    DWORD written = 0;
-
-    if (!GetEnvironmentVariableW(L"NCM865_LOG", path, MAX_PATH))
-        return;
-    if (!path[0])
-        return;
-    swprintf_s(line, _TRUNCATE, L"%s\r\n", text);
-    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                              NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE)
-        return;
-    WriteFile(file, line, (DWORD)(wcslen(line) * sizeof(wchar_t)), &written, NULL);
-    CloseHandle(file);
-}
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, LPWSTR commandLine, int show)
 {
-    wchar_t directory[MAX_PATH];
-    wchar_t script[MAX_PATH];
-    wchar_t inf[MAX_PATH];
-    wchar_t parameters[2048];
-    SHELLEXECUTEINFOW info;
-    DWORD exitCode = 1;
+    wchar_t directory[MAX_PATH], path[MAX_PATH], pnputil[MAX_PATH], arguments[MAX_PATH + 40];
+    const wchar_t *files[] = {L"ncm865-diag.inf", L"ncm865-diag.sys", L"ncm865-diag.cat",
+        L"wlanfw20.mbn", L"regdb.bin", L"bdwlan_wcn785x_2p0_ncm865.elf", L"phy_ucode20.elf"};
+    const wchar_t *title = L"NCM865 Wi-Fi Driver Installer";
+    SHELLEXECUTEINFOW process = {0};
+    DWORD result = 1;
+    UINT length;
+    wchar_t *separator;
+    size_t i;
 
     (void)instance;
     (void)previous;
     (void)commandLine;
     (void)show;
 
-    if (!GetModuleFileNameW(NULL, directory, MAX_PATH))
+    length = GetModuleFileNameW(NULL, directory, ARRAYSIZE(directory));
+    if (!length || length >= ARRAYSIZE(directory))
         return 1;
-    *wcsrchr(directory, L'\\') = L'\0';
-
-    swprintf_s(script, _TRUNCATE, L"%s\\run-boot-probe.ps1", directory);
-    swprintf_s(inf, _TRUNCATE, L"%s\\ncm865-diag.inf", directory);
-
-    LogLine(L"NCM865 installer started");
-
-    ZeroMemory(&info, sizeof(info));
-    info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    info.lpVerb = L"open";
-    info.lpFile = L"powershell.exe";
-    swprintf_s(parameters, _TRUNCATE,
-               L"-NoProfile -ExecutionPolicy Bypass -File \"%s\" -Inf \"%s\"",
-               script, inf);
-    info.lpParameters = parameters;
-    info.lpDirectory = directory;
-
-    if (!ShellExecuteExW(&info)) {
-        LogLine(L"ShellExecuteEx failed");
+    separator = wcsrchr(directory, L'\\');
+    if (!separator)
         return 1;
+    *separator = L'\0';
+    for (i = 0; i < ARRAYSIZE(files); ++i) {
+        DWORD attributes;
+        if (swprintf_s(path, ARRAYSIZE(path), L"%s\\%s", directory, files[i]) < 0)
+            return 1;
+        attributes = GetFileAttributesW(path);
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            MessageBoxW(NULL, L"Extract all files from the ZIP before running the installer.",
+                        title, MB_OK | MB_ICONERROR);
+            return 2;
+        }
     }
 
-    WaitForSingleObject(info.hProcess, INFINITE);
-    GetExitCodeProcess(info.hProcess, &exitCode);
-    CloseHandle(info.hProcess);
-    LogLine(L"NCM865 installer finished");
-    return (int)exitCode;
+    length = GetSystemDirectoryW(pnputil, ARRAYSIZE(pnputil));
+    if (!length || length >= ARRAYSIZE(pnputil) ||
+        wcscat_s(pnputil, ARRAYSIZE(pnputil), L"\\pnputil.exe") ||
+        swprintf_s(arguments, ARRAYSIZE(arguments), L"/add-driver \"%s\\ncm865-diag.inf\" /install",
+                   directory) < 0)
+        return 1;
+
+    process.cbSize = sizeof(process);
+    process.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    process.lpVerb = L"runas";
+    process.lpFile = pnputil;
+    process.lpParameters = arguments;
+    process.nShow = SW_HIDE;
+    if (ShellExecuteExW(&process) && process.hProcess) {
+        if (WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0)
+            GetExitCodeProcess(process.hProcess, &result);
+        CloseHandle(process.hProcess);
+    } else {
+        result = GetLastError();
+    }
+    if (result == ERROR_SUCCESS || result == ERROR_SUCCESS_REBOOT_REQUIRED) {
+        MessageBoxW(NULL, result == ERROR_SUCCESS_REBOOT_REQUIRED
+            ? L"Windows accepted the driver package. Restart Windows to finish."
+            : L"Windows accepted the driver package. Check Device Manager for the active driver version.",
+            title, MB_OK | MB_ICONINFORMATION);
+    } else {
+        wchar_t message[200];
+        swprintf_s(message, ARRAYSIZE(message), L"Windows could not install the driver package (error %lu).",
+                   result);
+        MessageBoxW(NULL, message, title, MB_OK | MB_ICONERROR);
+    }
+    return (int)result;
 }

@@ -8,9 +8,12 @@ if errorlevel 1 exit /b 1
 pushd "%~dp0" || exit /b 1
 
 set "OUT=..\build\installer"
+if not "%~3"=="" set "OUT=%~f3"
+set "PACKAGE=..\build\current-test"
+if not "%~2"=="" set "PACKAGE=%~f2"
 if not exist "%OUT%" mkdir "%OUT%"
 set "EXE=%OUT%\NCM865 Wi-Fi Driver Installer.exe"
-set "RC=..\build\installer\version.res"
+set "RC=%OUT%\version.res"
 
 set "RCPATH=%ProgramFiles(x86)%\Windows Kits\10\bin\10.0.19041.0\x64\rc.exe"
 if not exist "%RCPATH%" set "RCPATH=%ProgramFiles(x86)%\Windows Kits\10\bin\10.0.19041.0\x86\rc.exe"
@@ -27,29 +30,15 @@ if not exist "%RCPATH%" (
 "%RCPATH%" /fo "%RC%" ncm865-installer.rc
 if errorlevel 1 goto done
 
-cl /nologo /O2 /W4 /WX /DUNICODE /D_UNICODE /Fe:"%EXE%" ncm865-installer.c "%RC%" /link /SUBSYSTEM:WINDOWS shell32.lib
+cl /nologo /O2 /W4 /WX /DUNICODE /D_UNICODE /Fo:"%OUT%\ncm865-installer.obj" /Fe:"%EXE%" ncm865-installer.c "%RC%" /link /SUBSYSTEM:WINDOWS shell32.lib user32.lib
 if errorlevel 1 goto done
 
-copy /y ..\run-boot-probe.ps1 "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\read-boot-probe.ps1 "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\ncm865-diag.inf "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\ncm865-diag.sys "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\ncm865-diag.cat "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\wlanfw20.mbn "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\regdb.bin "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\bdwlan_wcn785x_2p0_ncm865.elf "%OUT%\" >nul
-if errorlevel 1 goto done
-copy /y ..\build\current-test\phy_ucode20.elf "%OUT%\" >nul
-if errorlevel 1 goto done
+for %%F in (ncm865-diag.inf ncm865-diag.sys ncm865-diag.cat wlanfw20.mbn regdb.bin bdwlan_wcn785x_2p0_ncm865.elf phy_ucode20.elf) do (
+    copy /y "%PACKAGE%\%%F" "%OUT%\" >nul
+    if errorlevel 1 goto done
+)
 
-if not "%~1"=="" (
+if not "%~1"=="" if /i not "%~1"=="unsigned" (
     "%ProgramFiles(x86)%\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe" sign /s My /sha1 "%~1" /fd SHA256 "%EXE%"
     if errorlevel 1 goto done
 )
