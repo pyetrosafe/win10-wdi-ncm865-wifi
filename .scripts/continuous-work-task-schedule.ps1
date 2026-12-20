@@ -4,9 +4,9 @@ param()
 $ErrorActionPreference = 'Stop'
 $ProjectPath = Split-Path -Parent $PSScriptRoot
 $ScriptPath = Join-Path $PSScriptRoot 'continuous-work.ps1'
-$TaskName = 'CodexDriverNCM865'
+$TaskName = 'AutoAgentDriverNCM865Wifi'
 if (-not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
-    throw "Script do Codex ausente: $ScriptPath"
+    throw "Script do Auto Agente ausente: $ScriptPath"
 }
 $PowerShellArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $ScriptPath
 # O Agendador acompanha o processo do script e recebe seu código de saída.
@@ -51,4 +51,4 @@ if ($PSCmdlet.ShouldProcess($TaskName, 'Registrar a tarefa agendada')) {
 }
 
 # Para remover essa Tarefa do Agendador:
-# Unregister-ScheduledTask -TaskName "CodexDriverNCM865" -Confirm:$false
+# Unregister-ScheduledTask -TaskName "AutoAgentDriverNCM865Wifi" -Confirm:$false
