@@ -168,7 +168,7 @@ static MINIPORT_WDI_CLOSE_ADAPTER NcmClose;
 static MINIPORT_WDI_ADAPTER_HANG_DIAGNOSE NcmHangDiagnose;
 static NDIS_IO_WORKITEM_FUNCTION NcmProbe;
 static NDIS_IO_WORKITEM_FUNCTION NcmCloseWorkItem;
-static VOID NcmSessionWorkerCompleted(PVOID context);
+static VOID NcmSessionWorkerCompleted(PVOID context, NTSTATUS status);
 
 static VOID NcmRunRequestedReset(HANDLE key, NDIS_HANDLE adapter)
 {
@@ -562,9 +562,35 @@ static BOOLEAN NcmRunRequestedBootProbe(HANDLE key, NcmAdapter *adapter,
 
 // Released by the worker thread as its final resource access, before it
 // signals resourcesReleased; NcmPnp therefore also waits for it.
-static VOID NcmSessionWorkerCompleted(PVOID context)
+static VOID NcmSessionWorkerCompleted(PVOID context, NTSTATUS status)
 {
-    ExReleaseRundownProtection(&((NcmAdapter *)context)->hardwareAccess);
+    NcmAdapter *adapter = context;
+    KIRQL irql;
+    BOOLEAN reportStall;
+
+    KeAcquireSpinLock(&adapter->portLock, &irql);
+    reportStall = adapter->session && adapter->portActive && !adapter->portClosing &&
+                  !InterlockedCompareExchange(&adapter->removed, 0, 0) &&
+                  !InterlockedCompareExchange(&adapter->stopRequested, 0, 0);
+    KeReleaseSpinLock(&adapter->portLock, irql);
+    NcmTraceWdi(NcmTraceSessionWorkerExit, (ULONG)status, reportStall);
+    if (reportStall) {
+        // WDI schedules reset recovery. Keep the session owned by Close so
+        // teardown still joins this thread and verifies DMA ownership.
+        WDI_MESSAGE_HEADER header = {0};
+        NDIS_STATUS_INDICATION indication = {0};
+        header.PortId = WDI_PORT_ID_ADAPTER;
+        indication.Header.Type = NDIS_OBJECT_TYPE_STATUS_INDICATION;
+        indication.Header.Revision = NDIS_STATUS_INDICATION_REVISION_1;
+        indication.Header.Size = NDIS_SIZEOF_STATUS_INDICATION_REVISION_1;
+        indication.SourceHandle = adapter->handle;
+        indication.PortNumber = NDIS_DEFAULT_PORT_NUMBER;
+        indication.StatusCode = NDIS_STATUS_WDI_INDICATION_FIRMWARE_STALLED;
+        indication.StatusBuffer = &header;
+        indication.StatusBufferSize = sizeof(header);
+        NdisMIndicateStatusEx(adapter->handle, &indication);
+    }
+    ExReleaseRundownProtection(&adapter->hardwareAccess);
 }
 
 // Destroy a session that never reached the published state (open failed).

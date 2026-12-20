@@ -73,7 +73,8 @@ typedef enum {
     NcmTraceStationRxRing,
     NcmTraceStationRxIndication,
     NcmTraceStationRxRetry,
-    NcmTraceStationTxDrain
+    NcmTraceStationTxDrain,
+    NcmTraceSessionWorkerExit
 } NcmWdiTraceEvent;
 
 // Scalar diagnostics only. Never pass an SSID, MAC, or packet buffer.
@@ -692,7 +693,7 @@ _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS NcmIpcrWorkerStart(NcmBootResources *resources, volatile LONG *stopFlag,
                             NcmProbeDump *dump, NcmQmiWireEvidence *wire,
                             NcmWmiBeaconSink beaconSink, PVOID sinkContext,
-                            VOID (*completed)(PVOID), PVOID completedContext,
+                            VOID (*completed)(PVOID, NTSTATUS), PVOID completedContext,
                             PKEVENT stationTxReady,
                             NcmIpcrDiagnosticWorker **result);
 typedef VOID (*NcmWmiStationComplete)(PVOID context, NTSTATUS status);

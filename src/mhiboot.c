@@ -5137,7 +5137,7 @@ struct NcmIpcrDiagnosticWorker {
     NcmQmiWireEvidence *wire;
     NcmWmiBeaconSink beaconSink;
     PVOID sinkContext;
-    VOID (*completed)(PVOID);
+    VOID (*completed)(PVOID, NTSTATUS);
     PVOID completedContext;
     KEVENT stopEvent;
     PKEVENT stationTxReady;  // Borrowed synchronization event owned by the adapter.
@@ -7310,7 +7310,7 @@ static VOID NcmIpcrDiagnosticThread(PVOID context)
     // (for example rundown protection) and runs exactly once, before the
     // resourcesReleased signal and thread termination, on every exit path.
     if (worker->completed)
-        worker->completed(worker->completedContext);
+        worker->completed(worker->completedContext, status);
     // This is the final access to worker and all borrowed resources. The
     // waiter retains them even if waiting for the thread handle fails.
     KeSetEvent(&worker->resourcesReleased, IO_NO_INCREMENT, FALSE);
@@ -7322,7 +7322,7 @@ NTSTATUS NcmIpcrWorkerStart(NcmBootResources *resources,
                              volatile LONG *stopFlag,
                              NcmProbeDump *dump, NcmQmiWireEvidence *wire,
                              NcmWmiBeaconSink beaconSink, PVOID sinkContext,
-                             VOID (*completed)(PVOID), PVOID completedContext,
+                             VOID (*completed)(PVOID, NTSTATUS), PVOID completedContext,
                              PKEVENT stationTxReady,
                              NcmIpcrDiagnosticWorker **result)
 {
