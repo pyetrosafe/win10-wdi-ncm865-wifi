@@ -5174,7 +5174,7 @@ static NTSTATUS NcmBootResourcesServiceCe1(NcmBootResources *resources,
             if (payload >= 4 && payload <= bytes - 8 && trailer <= payload - 4) {
                 ULONG type = frame[8];
                 if (type == 3 || type == 4 || type == 0x1e || type == 0x1f || type == 0x2b)
-                    NcmTraceWdi(NcmTraceHttPeerEvent, 0, type);
+                    NcmTraceWdi(NcmTraceHttPeerEvent, NcmReadLe32(frame + 8), type);
             }
         }
         RtlSecureZeroMemory(frame, bytes);

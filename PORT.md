@@ -1,8 +1,26 @@
 ## Estado Executivo Atual (Handoff)
 
+- **Reconexão após reboot 3/5 reprovado (23/12).** WLAN AutoConfig registrou desconexão iniciada pelo driver às 16:47:06. Nova conexão terminou em WPA2-CCMP e duas sondas HTTPS vinculadas passaram; ETW mostrou peer-map 0x1e e nenhum `station-peer-lost`. A falha não se reproduziu durante essa reconexão, mas o boot permanece reprovado. Próxima etapa: instrumentar o fechamento/desconexão do link para identificar a causa antes de nova bateria.
+
+- **Reboot 2/5 — boot 16:38:05 de 23/12, v0.100.211.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28, `memReady=1`. Edi visível, conexão WPA2-CCMP e HTTPS vinculado passaram. Peer map 0x1e sem perda. Próximo reboot 3/5 após dois minutos. Progresso: 2/5.
+
+- **Reboot 1/5 — boot 16:32:45 de 23/12, v0.100.211.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28 e `memReady=1`. Varredura concluída, Edi visível, conexão WPA2-CCMP e HTTPS vinculado passaram. Peer map 0x1e, sem perda. Próximo reboot 2/5 após dois minutos. Progresso: 1/5.
+
+- **Pré-validação 16:26:31 de 23/12, v0.100.211.0.** Endpoint PnP 0; OpenMetrics etapa 6/status 0, QMI 28/28, `memReady=1`. Às 16:28, varredura concluída, Edi encontrada, conexão WPA2-CCMP e sondas HTTPS vinculadas aprovadas. Reiniciar a bateria em 0/5; o ciclo anterior foi interrompido após 3/5 por uma queda transitória.
+
+- **Diagnóstico após reboot 5/5 reprovado (21/12).** A NCM865 ficou desconectada; evento WLAN AutoConfig 8003 às 14:31:19 indica desconexão solicitada pelo driver. Uma reconexão às 14:32 completou WPA2-CCMP e duas sondas HTTPS vinculadas. ETW capturou somente evento peer-map tipo 0x1e (`0x0004001E`), sem `station-peer-lost` ou peer-unmap na janela; a captura não explica a queda. O reboot continua reprovado e a bateria em 3/5. Próxima ação: instrumentar o fechamento do link e comparar com a desconexão WLAN antes de reiniciar a sequência.
+
+- **Correção do diagnóstico do quarto boot — 21/12.** O leitor ETW instalado era anterior à inclusão de `connect-preflight` e rotulou uma autorização bem-sucedida como `station-peer-lost`. O Windows registrou a desconexão cerca de 25 s depois da autorização. O motivo da queda continua em aberto. Com o leitor recompilado e a v0.100.210.0, a reconexão confirmou o mapa HTT e a autorização, e três sondas HTTPS vinculadas passaram durante mais de 30 s sem desconexão.
+
+- **Boot 20:01:15, v0.100.210.0 — pré-validação aprovada.** Endpoint presente, PnP 0. OpenMetrics rev7 etapa 6/status 0, QMI 28/28, `memReady=1`, sem falha WLFW inicial ou retry. Varredura concluída e “Edi” visível. Associação em 5745 MHz, estágio 8, WPA2-CCMP; IPv4/gateway presentes e duas sondas HTTPS vinculadas passaram. O boot fica fora da bateria.
+
+- **Próximo passo.** A série anterior foi interrompida após três boots aprovados. Na nova série, usar o leitor ETW recompilado e verificar detecção, varredura, WPA2 e HTTPS vinculado durante pelo menos 30 s após a associação. Se houver nova queda, correlacionar o ETW com o evento de desconexão do Windows. O teste com cfbench segue pendente.
+
+- **Reboot 1/5 — boot 20:07:05, v0.100.210.0: aprovado.** PnP 0, OpenMetrics rev7 etapa 6/status 0, QMI 28/28, `memReady=1`, sem retry inicial. Varredura concluída, Edi visível, conexão em 5745 MHz com WPA2-CCMP, IPv4/gateway e sonda HTTPS vinculada passaram. A validação foi feita sem reiniciar o dispositivo após o boot.
+
 - **Boot 19:45:58, v0.100.209.0 — pré-validação aprovada.** Endpoint PCIe presente, PnP 0. Métricas de abertura rev7: etapa 6, status 0, QMI 28/28, `memReady=1`. Varredura terminou com sucesso e encontrou “Edi”. A conexão selecionou 5745 MHz (5 GHz/canal 149), completou estágio 8 e confirmou WPA2-CCMP. IPv4/gateway presentes e duas sondas HTTPS vinculadas à NCM865 passaram. A categoria de pré-início v209 não foi exercitada nesta conexão; a rejeição anterior em 2452 MHz permanece sem reprodução. Esta pré-validação não entra na bateria de cinco reinícios.
 
-- **Handoff atualizado.** A tentativa de reboot 1/5 falhou em Código 10; portanto a sequência segue em 0/5. Validar primeiro a v210 após a instalação e o reboot abaixo. Iniciar a bateria apenas depois de uma pré-validação completa de PnP, varredura e WPA2/HTTPS.
+- **Tentativa anterior da bateria.** O boot v209 de 19:52 terminou em Código 10 e reinício PnP recuperou o dispositivo; não foi contado. A v210 passou a pré-validação completa no boot acima, permitindo iniciar uma sequência nova.
 
 - **Boot 19:52:14, v0.100.209.0 — falha de inicialização, depois recuperação manual.** O primeiro open terminou em Código 10. Métricas rev7: etapa 3, `STATUS_IO_DEVICE_ERROR` (`0xC0000185`), ambiente inicial AMSS (2), 4 QMI enviados/3 recebidos e `memReady=0`. O Windows registrou erro fatal da miniporta. O reset do dispositivo PnP e a reativação recuperaram a v209; a abertura seguinte passou com QMI 28/28 e `memReady=1`. “Edi” foi encontrada, conectada em 5 GHz/canal 149 com WPA2-CCMP, e HTTPS vinculado passou. Este boot não conta na bateria, que continua em 0/5.
 
@@ -61,6 +79,8 @@
 
 - **v0.100.191 em hardware:** PnP 0, hash correspondente, cinco redes, WPA2 e HTTPS. NCM865 56,13/214,87 Mbps e 3/8/229 ms. USB 337,93/322,46 Mbps e 5/130/148 ms. Todos os descartes por repetição nas sondas tinham Retry.
 
+## Handoff anterior
+
 - **v0.100.190 em hardware:** PnP 0, hash correspondente, cinco redes, WPA2 e HTTPS. NCM865 48,53/206,26 Mbps e 3/11/226 ms. USB 336,67/320,56 Mbps e 4/105/167 ms. A contagem de aceitação WDI coincidiu com a fila do TAL nas três fases.
 
 - **v0.100.189 em hardware:** PnP 0, hash correspondente, cinco redes, WPA2 e HTTPS. NCM865 66,73/216,99 Mbps e 3/10/244 ms. USB 335,77/322,01 Mbps e 5/113/181 ms. Na sonda de download, 45.075 quadros entraram na fila TAL e 646 foram classificados como repetição.
@@ -102,8 +122,6 @@
 - **v0.100.171 validada em hardware:** PnP 0, hash correspondente, cinco redes listadas, WPA2 em 802.11ac no canal 149 e HTTPS vinculado passaram. A rodada com espaçamento TX mediu 79,74/135,56 Mbps e latências ociosa/download/upload de 3/6/305 ms. O ping mediano sob upload foi de 323 ms ao modem e 332 ms ao destino público. Um ensaio sem tethering. A meta segue aberta.
 
 - **v0.100.170 validada em hardware:** PnP 0 no boot, hash correspondente, cinco redes, WPA2 em 802.11ac no canal 149 e HTTPS pela placa. Speedtest Web Multi em Marília pela NCM865 mediu 116,42/179,50 Mbps e 3/8/253 ms. Sob upload, medianas ICMP de 239 ms até o modem e 248 ms até o destino externo. A meta segue aberta.
-
-## Handoff anterior
 
 - **v0.100.169 em hardware:** Código 10 na abertura etapa 3, IPCR `0xC0000185`, QMI etapa 4 e três respostas. Uma reinicialização PnP recuperou PnP 0 e QMI 28/28. Varredura, WPA2 e HTTPS passaram. ETW confirmou SGI80 e expoente A-MPDU 3. Duas rodadas sem QoS mediram 177,69/164,13 e 188,83/159,30 Mbps, com 259 e 254 ms sob upload. O teto temporário de 155 Mbps reduziu a mediana até o modem de 269 para 11 ms e a latência Web sob upload ficou em 223 ms. A regra foi removida. A meta de latência continua aberta.
 
@@ -2820,3 +2838,33 @@ Após as medições, a v0.100.203.0 continuou ativa com PnP 0, uma rede visível
 **Boot 18:12.** A NCM865 apresentou Código 10 com a mesma versão e sem interface WLAN. Métricas de abertura na revisão 6, etapa 0, ambiente inicial 2, recuperação `0xC0010008` e nenhuma resposta QMI. O último ciclo terminou após falhar ao preparar novo reinício. As verificações do boot das 18h10 antecederam a sequência de cinco e a falha das 18h12 deixa a contagem em 0/5.
 
 **v0.100.205 — espera pelo reset SoC.** No boot das 18h12, o reinício PnP da v0.100.204 mudou a abertura de AMSS para PBL, mas manteve Código 10, etapa 3, `0xC0010008` e QMI 0/0. O caminho do SoC fazia uma leitura única após o pulso. A nova versão espera até 500 ms por leituras válidas e pelo bit desassertado, interrompe a espera em remoção e devolve estados distintos para registrador inacessível e bit que não cede. A abertura continua condicionada a PBL e MHI quiescente antes de publicar DMA. A instalação e um reinício PnP da v0.100.205 mantiveram Código 10 com `0xC000009D` na etapa 3, antes de QMI. O status ainda pode vir da espera do reset ou de uma leitura posterior durante a inicialização. Firmware e arquivos auxiliares conferidos por hash contra a v0.100.204. O próximo boot precisa testar a v0.100.205 já selecionada. [Sequência de reset do ath12k](https://github.com/torvalds/linux/blob/master/drivers/net/wireless/ath/ath12k/pci.c)
+
+- **Reboot 2/5 — boot 20:12:45, v0.100.210.0: aprovado.** PnP 0; OpenMetrics etapa 6/status 0, QMI 28/28 e memReady=1, sem retry. Varredura concluída, Edi visível; conexão em 5745 MHz com WPA2-CCMP, IPv4/gateway e HTTPS vinculado passaram. Próximo reboot 3/5 após dois minutos. Progresso: 2/5.
+
+- **Reboot 3/5 — boot 20:17:57, v0.100.210.0: aprovado.** PnP 0; OpenMetrics etapa 6/status 0, QMI 28/28 e memReady=1, sem retry. Varredura concluída, Edi visível; conexão 5745 MHz/WPA2-CCMP, IPv4/gateway e HTTPS vinculado passaram. Próximo reboot 4/5 após dois minutos. Progresso: 3/5.
+
+- **Reboot 4/5 — boot 20:23:24, v0.100.210.0: reprovado.** PnP 0 e abertura completa; varredura encontrou Edi e a conexão WPA2-CCMP em 5745 MHz completou. Porém, cerca de um segundo após autorizar a estação, ETW registrou station-peer-lost; WLAN AutoConfig depois confirmou desconexão solicitada pelo driver. A primeira sonda HTTPS passou e a segunda falhou. O boot não conta; sequência interrompida após 3/5. Próximo diagnóstico: determinar por que o mapa do peer HTT foi marcado unmapped logo após a autorização antes de reiniciar a sequência.
+
+- **Revisão do reboot 4/5, 21/12.** O executável de 19/12 usava a tabela de eventos anterior à inserção de `connect-preflight`. O evento atribuído a `station-peer-lost` às 20:24:49 foi `station-authorize` com status 0. O evento WLAN 8003 confirma a desconexão às 20:25:14. O filtro antigo de coleta não preservou evidência suficiente para atribuir a causa a HTT. No mesmo boot, com o hash da v0.100.210.0 conferido e o leitor recompilado, a estação reconectou em WPA2-CCMP. O ETW confirmou o mapa HTT tipo `0x1e`, conclusão da conexão e autorização, sem `station-peer-lost`. Três sondas HTTPS vinculadas passaram e o Windows não registrou desconexão durante o ensaio de mais de 30 s. Build WDK e 29 testes passaram. O build agora também recompila o leitor ETW.
+
+- **v0.100.211 — telemetria do unmap HTT.** O boot 20:23 do dia 20/12 perdeu a conexão um segundo após autorização; os traces só registravam a perda, sem o tipo/campo bruto que a identificasse. O evento htt-peer-event agora preserva o campo de informação completo no status e o tipo HTT no detalhe. Build WDK, suíte completa, pacote SYS/CAT assinado e verificação SignTool do INF passaram. Próximo passo: instalar v211, reiniciar pelo fluxo do projeto e repetir uma associação observando htt-peer-event; ciclo de estabilidade permanece 3/5, interrompido.
+
+- **v0.100.211 em hardware, boot 13:37:58 de 21/12 — pré-validação aprovada.** Pacote instalado sem reboot (PnPUtil 0); PnP 0, abertura pronta, Edi visível, WPA2-CCMP, IPv4/gateway e HTTPS vinculado passaram. ETW registrou htt-peer-event status=0x000A001E detail=0x1E, evento tipo 0x1e; não houve station-peer-lost nem queda durante esta captura. A bateria v210 foi interrompida em 3/5 e reinicia em 0/5 para validar v211 após boots frios.
+
+- **Boot 13:48:08 de 21/12, v0.100.211 — endpoint ausente.** A coleta automática encontrou zero endpoints PCIe. Consultas PnP por ID e classe Net não encontraram a NCM865, portanto não existem propriedades de versão/PnP nem OpenMetrics deste boot para analisar. O evento NDIS 10317 registrou erro fatal da miniporta às 13:48:38. pnputil /scan-devices concluiu sem reencontrar o endpoint. A bateria continua interrompida; a pré-validação v211 anterior não conta. Próximo passo: novo ciclo Windows via .scripts/restart-driver-cycle.ps1, depois conferir enumeração PCIe antes de ler métricas ou WLAN.
+
+- **Boot 13:51:09 de 21/12 — endpoint PCIe novamente ausente.** A NCM865 não aparece entre os dispositivos PnP presentes após outro reboot do Windows; pnputil /scan-devices também não a reencontrou. Não há endpoint para ler versão, código de problema ou métricas; WLAN não avaliada. O log System deste boot contém apenas um aviso independente da câmera ROOT/0000 e nenhum erro PCI/NCM865. Dois boots Windows consecutivos sem endpoint tornam a inspeção por driver impossível. A próxima etapa requer corte físico de alimentação por 60 s e religamento para restaurar enumeração PCIe; isso não pode ser feito por software nesta sessão. Bateria interrompida.
+
+- **Boot 14:02:57 de 21/12, v0.100.211 — pré-validação após recuperação de enumeração.** Endpoint PnP 0, OpenMetrics etapa 6, QMI 28/28 e memReady=1. Varredura encontrou Edi; conexão WPA2-CCMP em 5 GHz e HTTPS vinculado passaram. htt-peer-event mostrou tipo 0x1e (status=0x000A001E) sem station-peer-lost nesta amostra. Reinicia a bateria em 0/5; aguardar dois minutos antes do reboot 1/5.
+
+- **Reboot 1/5 — boot 14:08:07, v0.100.211.0: aprovado.** PnP 0; OpenMetrics etapa 6, status 0, QMI 28/28 e memReady=1. A varredura encontrou Edi; conexão WPA2-CCMP em 5745 MHz e HTTPS vinculado passaram. ETW viu peer-event tipo 0x1e e não registrou perda. Próximo reboot 2/5 após dois minutos. Progresso: 1/5.
+
+- **Reboot 2/5 — boot 14:13:40, v0.100.211.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28 e memReady=1. Edi visível; associação WPA2-CCMP em 5745 MHz, IPv4/gateway e HTTPS vinculado passaram. Peer-event 0x1e observado, sem perda. Próximo reboot 3/5 após dois minutos. Progresso: 2/5.
+
+- **Reboot 3/5 — boot 14:18:47, v0.100.211.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28 e memReady=1. Edi encontrada e conectada em 5745 MHz com WPA2-CCMP; HTTPS vinculado passou. Evento de peer map 0x1e sem perda. Próximo reboot 4/5 após dois minutos. Progresso: 3/5.
+
+- **Reboot 4/5 — boot 14:24:11, v0.100.211.0: aprovado.** PnP 0; abertura etapa 6/status 0, QMI 28/28, memReady=1. Edi visível; conexão WPA2-CCMP em 5745 MHz e HTTPS vinculado passaram. Evento peer map 0x1e sem perda. Próximo reboot 5/5 após dois minutos. Progresso: 4/5.
+
+- **Reboot 5/5 — boot 14:29:30, v0.100.211.0: reprovado.** PnP 0, abertura etapa 6, QMI 28/28, memReady=1; Edi visível e WPA2-CCMP associada. A sonda HTTPS vinculada falhou no segundo sample; htt-peer-event observou novamente tipo 0x1e, sem station-peer-lost no filtro coletado. O ciclo v211 terminou em 3/5 aprovados de cinco tentativas; não marcar a bateria completa. Investigar a queda de conectividade intermitente antes de nova sequência.
+
+- **Reboot 3/5 — boot 16:45:15 de 23/12, v0.100.211.0: reprovado.** PnP e abertura passaram; Edi visível e WPA2-CCMP associou. A sonda HTTPS vinculada falhou após a primeira amostra passar; peer-map 0x1e sem evento peer-lost no recorte. Interromper bateria em 2/5 aprovados; reconectar e investigar a desconexão transitória antes de novo reboot.

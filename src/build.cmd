@@ -26,6 +26,8 @@ if errorlevel 1 goto done
 cl /nologo /c /kernel /GS /W4 /WX /Fobuild\firmware.obj firmware.c
 if errorlevel 1 goto done
 link /nologo /driver /subsystem:native,10.00 /machine:x64 /entry:GsDriverEntry /nodefaultlib /integritycheck /out:build\ncm865-diag.sys /libpath:"%WindowsSdkDir%Lib\10.0.19041.0\km\x64" build\diagnostic.obj build\bssindication.obj build\tal.obj build\wdicaps.obj build\pci.obj build\mhi.obj build\bootimage.obj build\bootdma.obj build\firmware.obj build\bhi.obj build\bhiio.obj build\mhiboot.obj build\mhictx.obj build\wlfwmem.obj build\wlfwrange.obj build\wlfwfile.obj build\dpplan.obj build\wmiinit.obj build\rxplan.obj build\httplan.obj build\htccredit.obj build\wmivdev.obj build\wmiscan.obj build\wmibeacon.obj build\wdibss.obj build\cerxstate.obj build\resetguard.obj build\rsn.obj build\wmipeer.obj build\wmiconn.obj build\dot11assoc.obj build\peerassoc.obj build\wmimgmt.obj build\mgmttxstate.obj build\wdiconnect.obj build\rddmassert.obj build\ipcrtx.obj cng.lib ndis.lib ntoskrnl.lib hal.lib bufferoverflowfastfailk.lib
+if errorlevel 1 goto done
+cl /nologo /W4 /WX /Fobuild\read-scan-trace.obj /Febuild\read-scan-trace.exe tools\read-scan-trace.c advapi32.lib ole32.lib wlanapi.lib
 :done
 set "RESULT=%ERRORLEVEL%"
 popd

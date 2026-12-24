@@ -102,7 +102,7 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
         'Continue executando as tarefas pendentes de PLAN.md conforme AGENTS.md e .codex/WORKFLOW.md.'
         "Estado coletado pela automação: $bootState"
         'Siga da coleta até a próxima ação autorizada. Se o endpoint estiver presente com erro de PnP, leia as métricas de abertura do driver e diagnostique a falha antes de avaliar a WLAN.'
-        'Se o plano exigir um reinício, registre o handoff e use .scripts/restart-driver-cycle.ps1 conforme o fluxo. Se um comando falhar, corrija e retome a etapa. Se houver dependência externa comprovada, registre-a em PORT.md e use a linha de encerramento exata do fluxo.'
+        'Se o plano exigir um reinício, registre o handoff e use .scripts/restart-driver-cycle.ps1 conforme o fluxo. Se um comando falhar, corrija e retome a etapa. Se houver dependência externa comprovada, registre-a em PORT.md, diga na resposta o que o usuário precisa fazer e use a linha de encerramento exata do fluxo.'
     ) -join ' '
     if ($followUp) {
         $prompt += ' O último turno terminou com o plano em aberto sem indicar o reinício ou uma dependência externa. Retome a partir do diagnóstico anterior e execute a próxima ação autorizada, ou registre o bloqueio concreto.'
@@ -133,11 +133,20 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
         }
 
         if (Test-Path -LiteralPath $LastMessagePath -PathType Leaf) {
-            $lastLine = Get-Content -Encoding utf8 -LiteralPath $LastMessagePath |
+            $lastMessage = Get-Content -Encoding utf8 -LiteralPath $LastMessagePath
+            $lastLine = $lastMessage |
                 Where-Object { $_.Trim() } | Select-Object -Last 1
 
             if ($lastLine -and $lastLine.Trim() -ceq $BlockedLine) {
-                Write-Host $BlockedLine -ForegroundColor Yellow
+                $hasConsole = [Environment]::UserInteractive -and
+                    ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
+                if ($hasConsole) {
+                    Clear-Host
+                }
+                Write-Host ($lastMessage -join [Environment]::NewLine) -ForegroundColor Yellow
+                if ($hasConsole) {
+                    [void](Read-Host 'Pressione Enter para fechar')
+                }
                 exit 0
             }
 
