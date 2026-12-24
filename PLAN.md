@@ -1,26 +1,16 @@
-Verificar os arquivos do driver Qualcomm NCM865 para Windows 11 na pasta [do pacote original](<Qualcomm NCM865 WIFI Drivers_3.1.0.1430/>). O código do port para Windows 10 fica em [`src/`](src/). Usar as ferramentas MCP e as skills de engenharia reversa quando necessário.
+O Driver do WiFi feito nesse projeto está inconsistente. Após reiniciar o sistema o adaptador WiFi não foi detectado.
+Investigue a causa do problema, corrija, teste. Repita o fluxo até não ter mais problemas.
 
-Objetivo: Fazer a portabilidade do driver para Windows 10, totalmente funcional, listando e conectando nas redes Wi-Fi disponíveis.
+Objetivo: Corrigir instabalidade na detecção do adaptador e de redes Wi-Fi, após reiniciar o sistema.
 
 Lista de subtarefas:
 
-- [x] Detectar o dispositivo NCM865 no Windows 10.
-- [x] Ativar o dispositivo no Windows 10, sem falhas ou erros.
-- [x] Listar redes Wi-Fi disponíveis.
-- [x] Conectar em uma rede Wi-fi disponível.
-- [x] Acessar a internet através da rede Wi-Fi conectada.
-- [x] Otimizar a velocidade e a latência da NCM865 no Windows 10. Com tethering USB disponível, atingir pelo menos 90% da vazão de referência em cada direção e latências ociosa, sob download e sob upload iguais ou menores que as da referência. Com o tethering indisponível, atingir pelo menos 250 Mbps em cada direção e latência inferior a 30 ms em idle e download e inferior a 80 ms em upload.
+- [x] Corrigir instabilidade de detecção do dispositivo NCM865 após reinicio do sistema.
+- [x] Corrigir instabilidade de detecção das redes WiFi após reinicio do sistema.
+- [ ] Validar velocidade da conexão conforme `METRICS.md` e com arquivo auxiliar `PLAN_FINISHED_20261220_000115.md`.
 
-  **Resultado da v0.100.203.** No Firefox 162.0.1, a NCM865 atingiu 415,23/324,04 Mbps e 4/12/64 ms, contra 337,78/260,89 Mbps e 5/86/77 ms no tethering USB. As medianas de três rodadas por interface no mesmo servidor atingiram 122,9%/124,2% da vazão de referência e ficaram abaixo nas três latências. Os ensaios do Chrome continuam documentados separadamente. [Métricas](METRICS.md) · [Validação](PORT.md)
-
-  **Protocolo de teste**
-
-  1. Leia o handoff em [PORT.md](PORT.md). Confirme a versão instalada, a detecção da NCM865 sem erro de PnP, a varredura, a associação WPA2 e o acesso HTTPS pela própria placa. Use o [coletor de validação](src/tools/collect-ncm865-validation.ps1) com a instância PnP, o perfil Wi-Fi salvo e um caminho privado para o log. Registre banda, PHY e canal. No ensaio aprovado, a NCM865 usou 5 GHz, 802.11ac, canal 149.
-  2. Identifique os adaptadores e seus índices com `Get-NetAdapter`. Quando o tethering USB estiver ativo, confirme que o telefone usa o mesmo ponto de acesso Wi-Fi do ensaio e que o USB tem acesso à internet. Mantenha as condições do rádio e a carga de fundo comparáveis. Faça os testes em sequência e prefira alternar as interfaces entre rodadas. Se a referência USB for medida logo após as rodadas da placa, registre os dois horários e confirme que as condições permaneceram comparáveis.
-  3. Use o [Speedtest Web](https://www.speedtest.net/) no navegador ou via Playwright, em modo **Multi**, no servidor **Life Tecnologia (Marília)**. Se esse servidor estiver indisponível, selecione outro e repita as duas interfaces nele. Use o mesmo navegador, versão e modo de execução nas duas interfaces e abra um novo contexto a cada rodada para evitar o reaproveitamento de conexões. Confirme a rota para o endereço do servidor com `Find-NetRoute` e o endereço local das conexões de teste com `Get-NetTCPConnection`, cruzando-o com `Get-NetIPAddress`. Se precisar priorizar uma interface, salve as métricas e o estado de `AutomaticMetric`, ajuste a prioridade temporariamente e restaure a configuração em um bloco `finally`. Descarte rodadas cuja interface de saída não pôde ser comprovada.
-  4. Na triagem, uma rodada por interface permite comparar versões. Para avaliar a meta, faça pelo menos três rodadas válidas por interface no ensaio atual e calcule a mediana de cada uma das cinco métricas. Quando houver tethering, meça a referência nessa mesma sequência de validação e registre o navegador, sua versão e os horários. Use as medições históricas para orientar a investigação. Calcule separadamente as razões NCM865/tethering de download e de upload. Quando o tethering estiver indisponível, documente o motivo e aplique a meta absoluta do primeiro parágrafo às três ou mais rodadas da NCM865.
-  5. Para investigar o gargalo sem outro computador, meça o ping IPv4 até o gateway da NCM865 em repouso e durante transferências HTTPS, primeiro em download e depois em upload. Verifique a rota para o gateway e vincule as transferências à NCM865 pelo índice e IPv4 local. Registre latência mediana, P95 e sondas sem resposta. Use essas métricas para diagnosticar o caminho local e as medições do Speedtest Web para avaliar a meta.
-  6. A cada alteração no driver, execute o build, a [suíte completa](README.md#compilar-e-testar) e a validação em hardware. Registre em `PORT.md` a versão, o servidor, o método, as medições e as pendências, mantendo capturas brutas e identificadores fora do Git. Faça commits locais por etapa. Marque o item apenas após cumprir a meta aplicável e confirmar que detecção, varredura, WPA2 e acesso à internet continuam funcionando.
-  7. Mantenha [`METRICS.md`](METRICS.md) curto e versionado: (a) log acumulativo do tethering, uma linha por teste válido, no formato `data_hora | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | servidor | navegador e versão | banda/PHY/canal`; (b) registro `versão -> métricas` da NCM865, uma linha por ensaio e versão, no formato `versão | data | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | rodadas | servidor | navegador e versão | observação`, indicando em `observação` se é triagem de uma rodada ou mediana. Registre cada nova medição no arquivo. Antes de investigar regressão de desempenho, consulte o resumo de melhores resultados por métrica nesse arquivo; só recorra a `PORT.md` ou ao histórico do Git se o dado não estiver lá, evitando repetir a consulta histórica completa. Mantenha apenas métricas revisadas no arquivo; capturas brutas e identificadores continuam fora do Git.
-
-  **Referência inicial.** Uma rodada do Speedtest Web no servidor Life Tecnologia (Marília) mediu 333,57 Mbps de download, 316,45 Mbps de upload e 4/89/167 ms de latência ociosa/sob download/sob upload pelo tethering USB. Na mesma sessão, a NCM865 v0.100.160 mediu 57,05/44,18 Mbps e 3/5/412 ms. Consulte [PORT.md](PORT.md) para as medições mais recentes.
+Fluxo do teste:
+  - Reinicie o sistema, verifique se o adaptador foi detectado, verifique se as redes foram detectadas.
+  - Caso uma das duas verificações falhe, investigue, corrija, reinicie novamente.
+  - Para aferição consistente, após validar as duas detecções, fazer uma bateria de 5 reinicios do sistema, com tempo de espera de 2 minutos entre cada reinicio.
+  - Validar se não teve perda de velocidade, usando as métricas salvas e comparando com as novas. Testar com `cfbench`.
