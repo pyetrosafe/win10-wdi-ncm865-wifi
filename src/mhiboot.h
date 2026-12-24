@@ -19,6 +19,7 @@ typedef enum {
     NcmTraceScanChannel,
     NcmTraceConnectOid,
     NcmTraceConnectComplete,
+    NcmTraceConnectPreflight,
     NcmTraceVdevStartResponse,
     NcmTraceVdevStartTimeout,
     NcmTraceAuthExchange,
@@ -99,7 +100,9 @@ NTSTATUS NcmBootResourcesReleaseHostOwned(NcmBootResources **resources);
 // the worker; this parameter does not perform synchronization. On failure the
 // owner is retained and *resources remains unchanged.
 _IRQL_requires_(PASSIVE_LEVEL)
-NTSTATUS NcmBootResourcesShutdown(NcmBootResources **resources, int workerStopped);
+NTSTATUS NcmBootResourcesShutdown(NcmBootResources **resources, int workerStopped,
+                                  PULONG resetBefore, PULONG resetAfter,
+                                  BOOLEAN preparePcieReset);
 
 // BAR0-relative MHI register offsets live in mhictx.h. Confirmed against
 // qcwlan64.sys:

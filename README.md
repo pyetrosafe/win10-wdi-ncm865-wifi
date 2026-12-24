@@ -146,6 +146,8 @@ Depois de desativar o Modo de Teste e reiniciar, confirme a versão carregada, o
 - **OpenCode.** [`opencode.json`](opencode.json) carrega [`.opencode/AGENTS.md`](.opencode/AGENTS.md) junto às regras comuns desde o início da sessão. [Documentação de instruções do OpenCode](https://opencode.ai/docs/instructions/).
 - **Rotação de modelos.** [`rotate-agents.ps1`](.scripts/rotate-agents.ps1) coordena sessões OpenCode e pode chamar o Antigravity conforme a fila configurada. Usa [`PORT.md`](PORT.md) para o handoff e mantém o estado local em `.scripts/agent-cooldowns.json`. As instruções do Antigravity estão em [`.gemini/GEMINI.md`](.gemini/GEMINI.md).
 
+O `continuous-work.ps1` coleta a hora do boot, a presença PCIe, o código PnP e a versão da NCM865 antes de chamar o Codex. Se o turno terminar com o plano em aberto e sem uma das frases do fluxo, o script retoma a sessão uma vez. Se a retomada continuar inconclusiva, a tarefa sai com código 2 e o Agendador pode aplicar sua política de retentativa. Após erro do processo Codex, o script tenta novamente até o quinto erro consecutivo. O Ghidra MCP fica desabilitado no subprocesso que retoma o plano. O `.scripts/restart-driver-cycle.ps1` confere o commit do handoff deste boot e exige que as sessões externas do Ghidra tenham sido encerradas normalmente antes de permitir o reinício.
+
 ## Licença e dados locais
 
 O código do port usa a licença MIT descrita em [`src/LICENSE`](src/LICENSE). Mantenha os arquivos originais do fornecedor na pasta indicada na estrutura do workspace. O Git ignora essa pasta, e ela precisa ser preenchida localmente para o empacotamento.

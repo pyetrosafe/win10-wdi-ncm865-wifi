@@ -41,8 +41,29 @@ NDIS_STATUS NcmReadTransferState(NDIS_HANDLE adapter, NcmTransferState *state)
     return status;
 }
 
+static NTSTATUS NcmWaitSocResetClear(PULONG reg, volatile LONG *removed,
+                                     PULONG value)
+{
+    // Reads can return all ones while PCIe recovers from the reset pulse.
+    const ULONG intervalUs = 10000;
+    const ULONGLONG timeout = 500ULL * 10000;
+    ULONGLONG started = KeQueryInterruptTime();
+
+    for (;;) {
+        if (InterlockedCompareExchange(removed, 0, 0))
+            return STATUS_DEVICE_REMOVED;
+        *value = READ_REGISTER_ULONG(reg);
+        if (*value != MAXULONG && !(*value & 1u))
+            return STATUS_SUCCESS;
+        if (KeQueryInterruptTime() - started >= timeout)
+            return *value == MAXULONG ? STATUS_DEVICE_NOT_CONNECTED : STATUS_IO_TIMEOUT;
+        NdisMSleep(intervalUs);
+    }
+}
+
 _IRQL_requires_(PASSIVE_LEVEL)
-NDIS_STATUS NcmPulseSocReset(NDIS_HANDLE adapter, PULONG before, PULONG after)
+NDIS_STATUS NcmPulseSocReset(NDIS_HANDLE adapter, volatile LONG *removed,
+                             PULONG before, PULONG after)
 {
     const ULONG offset = 0x3008;
     PHYSICAL_ADDRESS address;
@@ -51,6 +72,8 @@ NDIS_STATUS NcmPulseSocReset(NDIS_HANDLE adapter, PULONG before, PULONG after)
     NDIS_STATUS status;
 
     *before = *after = MAXULONG;
+    if (InterlockedCompareExchange(removed, 0, 0))
+        return (NDIS_STATUS)STATUS_DEVICE_REMOVED;
     status = NcmLocateBar0(adapter, &address, &length);
     if (status != NDIS_STATUS_SUCCESS)
         return status;
@@ -60,19 +83,21 @@ NDIS_STATUS NcmPulseSocReset(NDIS_HANDLE adapter, PULONG before, PULONG after)
     reg = MmMapIoSpaceEx(address, sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE);
     if (!reg)
         return NDIS_STATUS_RESOURCES;
-    *before = READ_REGISTER_ULONG(reg);
-    if (*before == MAXULONG || (*before & 1)) {
-        status = NDIS_STATUS_INVALID_STATE;
-    } else {
+    status = (NDIS_STATUS)NcmWaitSocResetClear(reg, removed, before);
+    if (status == NDIS_STATUS_SUCCESS && InterlockedCompareExchange(removed, 0, 0))
+        status = (NDIS_STATUS)STATUS_DEVICE_REMOVED;
+    if (status == NDIS_STATUS_SUCCESS) {
         WRITE_REGISTER_ULONG(reg, *before | 1u);
         (void)READ_REGISTER_ULONG(reg); // Drain the posted host write before timing.
-        NdisMSleep(30000);
-        WRITE_REGISTER_ULONG(reg, *before & ~1u);
-        (void)READ_REGISTER_ULONG(reg);
         NdisMSleep(10000);
-        *after = READ_REGISTER_ULONG(reg);
-        if (*after == MAXULONG || (*after & 1))
-            status = NDIS_STATUS_DEVICE_FAILED;
+        if (InterlockedCompareExchange(removed, 0, 0)) {
+            status = (NDIS_STATUS)STATUS_DEVICE_REMOVED;
+        } else {
+            WRITE_REGISTER_ULONG(reg, *before & ~1u);
+            (void)READ_REGISTER_ULONG(reg);
+            NdisMSleep(10000);
+            status = (NDIS_STATUS)NcmWaitSocResetClear(reg, removed, after);
+        }
     }
     MmUnmapIoSpace(reg, sizeof(ULONG));
     return status;

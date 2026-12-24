@@ -89,8 +89,10 @@ typedef struct {
     ULONG retryResetStatus;
     ULONG initialExecEnv;
     ULONG bootRecoveryStatus;
+    ULONG bootRecoveryResetBefore;
+    ULONG bootRecoveryResetAfter;
 } NCM865_OPEN_METRICS;
-C_ASSERT(sizeof(NCM865_OPEN_METRICS) == 92);
+C_ASSERT(sizeof(NCM865_OPEN_METRICS) == 100);
 
 // One persistent WDI open session. The worker holds its own rundown
 // acquisition (released by its completion callback), so NcmPnp waits for the
@@ -170,7 +172,7 @@ static NDIS_IO_WORKITEM_FUNCTION NcmProbe;
 static NDIS_IO_WORKITEM_FUNCTION NcmCloseWorkItem;
 static VOID NcmSessionWorkerCompleted(PVOID context, NTSTATUS status);
 
-static VOID NcmRunRequestedReset(HANDLE key, NDIS_HANDLE adapter)
+static VOID NcmRunRequestedReset(HANDLE key, NcmAdapter *adapter)
 {
     UNICODE_STRING request = RTL_CONSTANT_STRING(L"Ncm865SocResetOnce");
     UNICODE_STRING resultName = RTL_CONSTANT_STRING(L"Ncm865SocResetResult");
@@ -189,8 +191,9 @@ static VOID NcmRunRequestedReset(HANDLE key, NDIS_HANDLE adapter)
         return;
     if (!NT_SUCCESS(ZwDeleteValueKey(key, &request)) || !NT_SUCCESS(ZwFlushKey(key)))
         return;
-    result[0] = (ULONG)NcmPulseSocReset(adapter, &result[1], &result[2]);
-    result[3] = (ULONG)NcmReadBootState(adapter, &post);
+    result[0] = (ULONG)NcmPulseSocReset(adapter->handle, &adapter->removed,
+                                       &result[1], &result[2]);
+    result[3] = (ULONG)NcmReadBootState(adapter->handle, &post);
     result[4] = post.bhiOffset;
     result[5] = ((ULONG)post.majorVersion << 8) | post.minorVersion;
     result[6] = post.executionEnvironment;
@@ -262,7 +265,7 @@ static VOID NcmRunRequestedSblTransfer(HANDLE key, NcmAdapter *adapter,
 
     if (ownership == NcmBhiPublished) {
         // The endpoint may still own the buffer; stop it before releasing.
-        resetStatus = NcmPulseSocReset(adapter->handle, &before, &after);
+        resetStatus = NcmPulseSocReset(adapter->handle, &adapter->removed, &before, &after);
         result[8] = (ULONG)resetStatus;
         result[9] = before;
         result[10] = after;
@@ -436,7 +439,7 @@ static VOID NcmRunLifecycleProbe(NcmAdapter *adapter, PDEVICE_OBJECT pdo,
         if (joined) {
             releaseStatus = NcmBootResourcesReleaseHostOwned(&resources);
             if (releaseStatus == STATUS_DEVICE_BUSY) {
-                releaseStatus = NcmBootResourcesShutdown(&resources, 1);
+                releaseStatus = NcmBootResourcesShutdown(&resources, 1, NULL, NULL, FALSE);
                 dump->final[NcmProbeFinalResetStatus] = (ULONG)releaseStatus;
             }
         } else {
@@ -608,7 +611,7 @@ static NTSTATUS NcmSessionDiscard(NcmOpenSession *session)
     if (session->boot) {
         status = NcmBootResourcesReleaseHostOwned(&session->boot);
         if (status != STATUS_SUCCESS)
-            status = NcmBootResourcesShutdown(&session->boot, 1);
+            status = NcmBootResourcesShutdown(&session->boot, 1, NULL, NULL, FALSE);
     }
     if (session->sink) {
         if (session->sink->scratch)
@@ -688,7 +691,7 @@ static BOOLEAN NcmOpenStartSession(NcmAdapter *adapter, PDEVICE_OBJECT pdo,
               session->dump->ipcr[NcmIpcrQmiReceived] == 3) ||
              (status == STATUS_INSUFFICIENT_RESOURCES &&
               session->dump->ipcr[NcmIpcrMemAllocStatus] == (ULONG)status))) {
-            NTSTATUS reset = NcmBootResourcesShutdown(&session->boot, 1);
+            NTSTATUS reset = NcmBootResourcesShutdown(&session->boot, 1, NULL, NULL, TRUE);
             metrics->initialWlfwFailure = (ULONG)status;
             metrics->retryResetStatus = (ULONG)reset;
             if (reset == STATUS_SUCCESS) {
@@ -813,7 +816,7 @@ static NTSTATUS NcmCloseSession(NcmAdapter *adapter, BOOLEAN systemShutdown)
             release = NcmBootResourcesReleaseHostOwned(&session->boot);
             if (release != STATUS_SUCCESS) {
                 NcmRecordClose(session->metricsKey, &closeRecord, NcmCloseResetStarted, STATUS_PENDING);
-                release = NcmBootResourcesShutdown(&session->boot, 1);
+                release = NcmBootResourcesShutdown(&session->boot, 1, NULL, NULL, FALSE);
                 NcmRecordClose(session->metricsKey, &closeRecord, NcmCloseResetFinished, release);
             } else {
                 NcmRecordClose(session->metricsKey, &closeRecord, NcmCloseHostOwned, release);
@@ -999,7 +1002,7 @@ NcmProbe(PVOID context, NDIS_HANDLE workItem)
                 }
                 ZwSetValueKey(key, &fwName, 0, REG_BINARY, preparation, sizeof(preparation));
                 if (NT_SUCCESS(status))
-                    NcmRunRequestedReset(key, adapter->handle);
+                    NcmRunRequestedReset(key, adapter);
                 NcmRunRequestedSblTransfer(key, adapter, pdo);
                 diagnosticRan = NcmRunRequestedBootProbe(key, adapter, pdo);
             }
@@ -1011,7 +1014,7 @@ NcmProbe(PVOID context, NDIS_HANDLE workItem)
             !InterlockedCompareExchange(&adapter->removed, 0, 0) &&
             !InterlockedCompareExchange(&adapter->stopRequested, 0, 0)) {
             NCM865_OPEN_METRICS metrics = {0};
-            metrics.revision = 6;
+            metrics.revision = 7;
             metrics.mhiStatus = metrics.commandStatus = metrics.ipcrStatus =
                 metrics.rddmStatus = metrics.discardStatus = (ULONG)STATUS_DEVICE_NOT_READY;
             metrics.initialExecEnv = state.executionEnvironment;
@@ -1027,7 +1030,9 @@ NcmProbe(PVOID context, NDIS_HANDLE workItem)
                         InterlockedCompareExchangePointer(&adapter->session, NULL, NULL)) {
                         status = NDIS_STATUS_INVALID_STATE;
                     } else {
-                        status = (NDIS_STATUS)NcmBootResourcesShutdown(&recovery, 1);
+                        status = (NDIS_STATUS)NcmBootResourcesShutdown(
+                            &recovery, 1, &metrics.bootRecoveryResetBefore,
+                            &metrics.bootRecoveryResetAfter, TRUE);
                     }
                 }
                 if (recovery)

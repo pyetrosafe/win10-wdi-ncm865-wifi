@@ -84,7 +84,8 @@ if ($openRaw -is [byte[]] -and
      ($openRaw.Length -eq 64 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 3) -or
      ($openRaw.Length -eq 76 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 4) -or
      ($openRaw.Length -eq 84 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 5) -or
-     ($openRaw.Length -eq 92 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 6))) {
+     ($openRaw.Length -eq 92 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 6) -or
+     ($openRaw.Length -eq 100 -and [BitConverter]::ToUInt32($openRaw, 0) -eq 7))) {
     $openFields = [ordered]@{
         Stage = [BitConverter]::ToUInt32($openRaw, 4)
         Status = [BitConverter]::ToUInt32($openRaw, 8)
@@ -120,6 +121,11 @@ if ($openRaw -is [byte[]] -and
     if ($openRaw.Length -eq 92) {
         $openFields.InitialExecEnv = [BitConverter]::ToUInt32($openRaw, 84)
         $openFields.BootRecoveryStatus = '0x{0:X8}' -f [BitConverter]::ToUInt32($openRaw, 88)
+    }
+    if ($openRaw.Length -eq 100) {
+        $openFields.BootRecoveryStatus = '0x{0:X8}' -f [BitConverter]::ToUInt32($openRaw, 88)
+        $openFields.BootRecoveryResetBefore = '0x{0:X8}' -f [BitConverter]::ToUInt32($openRaw, 92)
+        $openFields.BootRecoveryResetAfter = '0x{0:X8}' -f [BitConverter]::ToUInt32($openRaw, 96)
     }
     $openMetrics = [pscustomobject]$openFields
 }
@@ -196,11 +202,12 @@ $probeResult = if ($probe -and $probe.Length -ge 20) {
     Disabled = $disabledProps
     OpenMetrics = $openMetrics
     CloseMetrics = $closeMetrics
+    CloseMetricsAvailable = [bool]$closeMetrics
     OidMetrics = $oidMetrics
     Final = $final
     ProbeResult = $probeResult
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $log -Encoding UTF8
 
 Get-Content -Raw -LiteralPath $log
-if (-not $closeMetrics) { exit 1 }
+if (-not $final -or ($final | Where-Object KeyName -eq 'DEVPKEY_Device_ProblemCode').Data -ne 0) { exit 1 }
 exit 0

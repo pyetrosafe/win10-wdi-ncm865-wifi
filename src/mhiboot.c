@@ -44,6 +44,7 @@ typedef struct {
 } NcmMhiWindow;
 
 static ULONG NcmReadLe32(const UCHAR *bytes);
+static VOID NcmDelayMs(ULONG ms);
 
 static const ULONG NcmBar0Offsets[NcmProbeBar0Words] = {
     0x00, 0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c,
@@ -104,6 +105,118 @@ static VOID NcmWindowWrite(NcmMhiWindow *window, ULONG offset, ULONG value)
         (ULONGLONG)offset + sizeof(ULONG) > (ULONGLONG)window->mapped)
         return;
     WRITE_REGISTER_ULONG((PULONG)(window->map + offset), value);
+}
+
+// WCN7850 exposes PCIe-local registers above BAR0 through the dynamic window.
+// Keep the original selector intact across each access.
+static NTSTATUS NcmWindowedRegisterRead(NcmMhiWindow *window, ULONG offset,
+                                        PULONG value)
+{
+    ULONG original, selected, readback;
+    ULONG aperture;
+    if (!window || !window->map || window->mapped < 0x100000 || !value ||
+        offset < 0x100000)
+        return STATUS_INVALID_PARAMETER;
+    original = NcmWindowRead(window, 0x310c);
+    if (original == MAXULONG)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    selected = (original & ~0x3fu) | 0x40000000u | ((offset >> 19) & 0x3fu);
+    NcmWindowWrite(window, 0x310c, selected);
+    readback = NcmWindowRead(window, 0x310c);
+    if (readback != selected) {
+        NcmWindowWrite(window, 0x310c, original);
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+    }
+    aperture = 0x80000u + (offset & 0x7ffffu);
+    *value = NcmWindowRead(window, aperture);
+    NcmWindowWrite(window, 0x310c, original);
+    if (NcmWindowRead(window, 0x310c) != original)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    return *value == MAXULONG ? STATUS_DEVICE_NOT_CONNECTED : STATUS_SUCCESS;
+}
+
+static NTSTATUS NcmWindowedRegisterWrite(NcmMhiWindow *window, ULONG offset,
+                                         ULONG value)
+{
+    ULONG original, selected, readback, aperture;
+    if (!window || !window->map || window->mapped < 0x100000 || offset < 0x100000)
+        return STATUS_INVALID_PARAMETER;
+    original = NcmWindowRead(window, 0x310c);
+    if (original == MAXULONG)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    selected = (original & ~0x3fu) | 0x40000000u | ((offset >> 19) & 0x3fu);
+    NcmWindowWrite(window, 0x310c, selected);
+    readback = NcmWindowRead(window, 0x310c);
+    if (readback != selected) {
+        NcmWindowWrite(window, 0x310c, original);
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+    }
+    aperture = 0x80000u + (offset & 0x7ffffu);
+    NcmWindowWrite(window, aperture, value);
+    (void)NcmWindowRead(window, aperture);
+    NcmWindowWrite(window, 0x310c, original);
+    return NcmWindowRead(window, 0x310c) == original
+        ? STATUS_SUCCESS : STATUS_DEVICE_NOT_CONNECTED;
+}
+
+// Match the WCN7850 PCIe power-on preparation used by ath12k: make LTSSM
+// active, request the host-side PCIe hot reset, clear stale interrupts, and
+// clear the VDD4BLOW control before asserting the SoC reset.
+static NTSTATUS NcmPreparePciePowerOn(NcmMhiWindow *window)
+{
+    const ULONG ltssmRegister = 0x1e081b0;
+    const ULONG hotResetRegister = 0x1e40304; // WCN7850-specific address.
+    const ULONG interruptClearRegister = 0x1e08228;
+    const ULONG qfpromPowerControlRegister = 0x1f8031c;
+    ULONG value, original, selected, readback, i;
+    NTSTATUS status;
+
+    status = NcmWindowedRegisterRead(window, ltssmRegister, &value);
+    if (!NT_SUCCESS(status))
+        return status;
+    for (i = 0; value != 0x111u && i < 5; ++i) {
+        if (value == MAXULONG)
+            NcmDelayMs(5);
+        status = NcmWindowedRegisterWrite(window, ltssmRegister, 0x111u);
+        if (!NT_SUCCESS(status))
+            return status;
+        status = NcmWindowedRegisterRead(window, ltssmRegister, &value);
+        if (!NT_SUCCESS(status))
+            return status;
+    }
+
+    // The hot-reset write may clear the dynamic window selector. Preserve its
+    // host value and restore it after the documented 5 ms settling interval.
+    original = NcmWindowRead(window, 0x310c);
+    if (original == MAXULONG)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    selected = (original & ~0x3fu) | 0x40000000u |
+               ((hotResetRegister >> 19) & 0x3fu);
+    NcmWindowWrite(window, 0x310c, selected);
+    if (NcmWindowRead(window, 0x310c) != selected) {
+        NcmWindowWrite(window, 0x310c, original);
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+    }
+    value = NcmWindowRead(window, 0x80000u + (hotResetRegister & 0x7ffffu));
+    if (value == MAXULONG) {
+        NcmWindowWrite(window, 0x310c, original);
+        return STATUS_DEVICE_NOT_CONNECTED;
+    }
+    NcmWindowWrite(window, 0x80000u + (hotResetRegister & 0x7ffffu), value | 0x10u);
+    (void)NcmWindowRead(window, 0x80000u + (hotResetRegister & 0x7ffffu));
+    NcmDelayMs(5);
+    NcmWindowWrite(window, 0x310c, original);
+    readback = NcmWindowRead(window, 0x310c);
+    if (readback != original)
+        return STATUS_DEVICE_NOT_CONNECTED;
+
+    status = NcmWindowedRegisterWrite(window, interruptClearRegister, MAXULONG);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = NcmWindowedRegisterRead(window, qfpromPowerControlRegister, &value);
+    if (!NT_SUCCESS(status))
+        return status;
+    return NcmWindowedRegisterWrite(window, qfpromPowerControlRegister, value & ~0x4u);
 }
 
 static VOID NcmDelayMs(ULONG ms)
@@ -2510,15 +2623,16 @@ static BOOLEAN NcmWindowWritePair(NcmMhiWindow *window, ULONG lowRegister,
 
 // qcwlan64.sys MHISetPCIEMHICtrlReset (0x217E8C) writes BAR0+0x38 = 2 and
 // waits 10 ms. The endpoint clears the request by itself.
-static VOID NcmMhiCtrlReset(NcmMhiWindow *window)
+static NTSTATUS NcmMhiCtrlReset(NcmMhiWindow *window)
 {
     ULONG ctrl = NcmWindowRead(window, NcmMhiCtrlRegister);
     if (ctrl == MAXULONG)
-        return;
+        return STATUS_DEVICE_NOT_CONNECTED;
     // The Qualcomm routine stores the literal value 2, not "old | 2".
     NcmWindowWrite(window, NcmMhiCtrlRegister, 2u);
     (void)NcmWindowRead(window, NcmMhiCtrlRegister);
     KeStallExecutionProcessor(10000);
+    return STATUS_SUCCESS;
 }
 
 // Polls until the endpoint clears the MHI reset request.
@@ -2562,12 +2676,21 @@ static ULONG NcmWaitExecEnv(NcmMhiWindow *window, ULONG target, ULONG timeoutMs,
 // followed by the SoC global reset (0x217F3C) and the MHI reset request
 // (0x217E8C). The cold-start path is the reset variant, and BHIInit already
 // cleared the BHIe block before it.
-//
-// Modes: 0 = reset variant (cold start), 1 = clear only (restart reason 2).
-static VOID NcmPowerOnSequence(NDIS_HANDLE adapter, NcmMhiWindow *window,
-                               ULONG *slot, ULONG mode)
+static NTSTATUS NcmPowerOnSequence(NDIS_HANDLE adapter, NcmMhiWindow *window,
+                                   volatile LONG *removed, volatile LONG *stopFlag,
+                                   ULONG *slot)
 {
-    ULONG before, after, i;
+    ULONG before, after, control, environment, mhiStatus, i;
+    NTSTATUS status;
+
+    if (InterlockedCompareExchange(removed, 0, 0))
+        return STATUS_DEVICE_REMOVED;
+    if (stopFlag && InterlockedCompareExchange(stopFlag, 0, 0))
+        return STATUS_CANCELLED;
+
+    status = NcmPreparePciePowerOn(window);
+    if (status != STATUS_SUCCESS)
+        return status;
 
     for (i = 0; i < NcmBhieClearCount; ++i)
         NcmWindowWrite(window, window->bhiOffset + NcmBhieClearFirst + i * 4, 0);
@@ -2576,12 +2699,34 @@ static VOID NcmPowerOnSequence(NDIS_HANDLE adapter, NcmMhiWindow *window,
     for (i = 0; i < sizeof(NcmMhiClearRegisters) / sizeof(NcmMhiClearRegisters[0]); ++i)
         NcmWindowWrite(window, NcmMhiClearRegisters[i], 0);
 
-    if (mode == 0) {
-        (void)NcmPulseSocReset(adapter, &before, &after);
-        NcmMhiCtrlReset(window);
-        slot[NcmAttemptReadyWait] = NcmMhiWaitResetDone(window);
-        slot[NcmAttemptMhiState] = NcmWindowRead(window, NcmMhiCtrlRegister);
-    }
+    status = NcmPulseSocReset(adapter, removed, &before, &after);
+    if (status != STATUS_SUCCESS)
+        return status;
+    if (InterlockedCompareExchange(removed, 0, 0))
+        return STATUS_DEVICE_REMOVED;
+    status = NcmMhiCtrlReset(window);
+    if (status != STATUS_SUCCESS)
+        return status;
+    slot[NcmAttemptReadyWait] = NcmMhiWaitResetDone(window);
+    if (slot[NcmAttemptReadyWait] == MAXULONG)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    if (!slot[NcmAttemptReadyWait])
+        return STATUS_IO_TIMEOUT;
+
+    NcmDelayMs(NcmProbeWaitMs);
+    if (InterlockedCompareExchange(removed, 0, 0))
+        return STATUS_DEVICE_REMOVED;
+    if (stopFlag && InterlockedCompareExchange(stopFlag, 0, 0))
+        return STATUS_CANCELLED;
+    control = NcmWindowRead(window, NcmMhiCtrlRegister);
+    environment = NcmWindowRead(window, window->bhiOffset + NcmBhiExecEnv);
+    mhiStatus = NcmWindowRead(window, NcmMhiStatusRegister);
+    slot[NcmAttemptMhiState] = control;
+    if (control == MAXULONG || environment == MAXULONG || mhiStatus == MAXULONG)
+        return STATUS_DEVICE_NOT_CONNECTED;
+    if ((control & 2u) || !NcmResetRegistersQuiescent(environment, mhiStatus, control))
+        return STATUS_DEVICE_NOT_READY;
+    return STATUS_SUCCESS;
 }
 
 static NTSTATUS NcmAttemptSbl(const PCI_COMMON_CONFIG *pci, NcmBootDma *dma,
@@ -4453,16 +4598,13 @@ static NTSTATUS NcmMhiProbeIpcr(NcmMhiWindow *window, NcmMhiContexts *contexts,
 
 // Follow Linux mhi_fw_load_handler for the ordering after SBL: publish the
 // rings and request M0 before letting SBL download the AMSS image via BHIe.
-static NTSTATUS NcmBootFirmware(NDIS_HANDLE adapter, NcmBootDma *dma,
+static NTSTATUS NcmBootFirmware(NcmBootDma *dma,
                                   const PCI_COMMON_CONFIG *pci, const NcmBhiIo *io,
                                   NcmMhiWindow *window, volatile LONG *stopFlag,
                                   PDEVICE_OBJECT pdo, NcmMhiContexts *contexts,
                                   ULONG *mhiEvidence, ULONG *slot, NcmRddmEvidence *rddm)
 {
     NTSTATUS status;
-
-    NcmPowerOnSequence(adapter, window, slot, 0);
-    NcmDelayMs(NcmProbeWaitMs);
 
     status = NcmAttemptSbl(pci, dma, io, window, slot);
     if (!NT_SUCCESS(status))
@@ -4527,6 +4669,9 @@ struct NcmBootResources {
     BOOLEAN quickWmiStartup;
     BOOLEAN httMacFilterTransferred;
     ULONG httStatsTail;
+    ULONG stopResetBefore;
+    ULONG stopResetAfter;
+    BOOLEAN preparePcieBeforeReset;
     uint64_t httStatsSequence;
     uint64_t httStatsCookie;
     NcmHttTxStats httTxStats;
@@ -4587,6 +4732,8 @@ NTSTATUS NcmBootResourcesCreate(NDIS_HANDLE adapter, volatile LONG *removed,
     RtlZeroMemory(resources, sizeof(*resources));
     resources->adapter = adapter;
     resources->removed = removed;
+    resources->stopResetBefore = MAXULONG;
+    resources->stopResetAfter = MAXULONG;
     if (InterlockedCompareExchange(removed, 0, 0)) {
         ExFreePoolWithTag(resources, 'oBpN');
         return STATUS_DEVICE_REMOVED;
@@ -4626,7 +4773,14 @@ static NTSTATUS NcmBootResourcesStop(NcmBootResources *resources,
     if (InterlockedCompareExchange(resources->removed, 0, 0))
         return STATUS_DEVICE_REMOVED;
     window = &resources->window;
-    status = NcmPulseSocReset(resources->adapter, &before, &after);
+    if (resources->preparePcieBeforeReset) {
+        status = NcmPreparePciePowerOn(window);
+        if (status != STATUS_SUCCESS)
+            return status;
+    }
+    status = NcmPulseSocReset(resources->adapter, resources->removed, &before, &after);
+    resources->stopResetBefore = before;
+    resources->stopResetAfter = after;
     // A pending/informational status is not proof of a completed reset.
     if (NT_SUCCESS(status) && status != STATUS_SUCCESS)
         status = STATUS_DEVICE_NOT_READY;
@@ -4738,17 +4892,24 @@ static void NcmBootShutdownRelease(void *owner)
     NcmBootResourcesFinish((NcmBootResources *)owner, FALSE);
 }
 
-NTSTATUS NcmBootResourcesShutdown(NcmBootResources **owner, int workerStopped)
+NTSTATUS NcmBootResourcesShutdown(NcmBootResources **owner, int workerStopped,
+                                  PULONG resetBefore, PULONG resetAfter,
+                                  BOOLEAN preparePcieReset)
 {
     void *resource;
     NcmBootResources *resources;
     int32_t status;
     if (!owner || !*owner)
         return STATUS_INVALID_PARAMETER;
+    if (resetBefore)
+        *resetBefore = MAXULONG;
+    if (resetAfter)
+        *resetAfter = MAXULONG;
     // Caller must first join the service worker and exclude all other users,
     // including callers attempting to acquire this gate. The gate is an
     // additional check, not lifetime protection for the owner pointer.
     resources = *owner;
+    resources->preparePcieBeforeReset = preparePcieReset;
     if (NcmWorkerIsActive(&resources->ipcrWorkerActive))
         return STATUS_DEVICE_BUSY;
     if (!NcmServiceGateShutdown(&resources->serviceGate))
@@ -4756,6 +4917,14 @@ NTSTATUS NcmBootResourcesShutdown(NcmBootResources **owner, int workerStopped)
     resource = resources;
     status = NcmShutdownRun(&resource, workerStopped, NcmBootShutdownStop,
                             NcmBootShutdownRelease);
+    // Failed resets retain the resource owner, so preserve the raw SoC-reset
+    // reads for the caller before it performs the ownership-safe release.
+    if (status < 0 && resources == *owner) {
+        if (resetBefore)
+            *resetBefore = resources->stopResetBefore;
+        if (resetAfter)
+            *resetAfter = resources->stopResetAfter;
+    }
     if (status >= 0)
         *owner = NULL;
     else
@@ -4779,11 +4948,17 @@ static NTSTATUS NcmBootResourcesStart(NcmBootResources *resources,
         return STATUS_INVALID_PARAMETER;
     if (NcmStartupBeginMhi(&resources->startup))
         return STATUS_INVALID_DEVICE_STATE;
-    NcmDmaMarkPublished(&resources->dmaOwnership);
-    status = NcmBootFirmware(resources->adapter, resources->bootDma, pci,
-                             &resources->bhiIo, &resources->window, stopFlag,
-                             pdo, &resources->contexts, dump->mhi,
-                             dump->attempts[0], rddm);
+    status = NcmPowerOnSequence(resources->adapter, &resources->window,
+                                resources->removed, stopFlag, dump->attempts[0]);
+    if (status == STATUS_SUCCESS) {
+        NcmDmaMarkPublished(&resources->dmaOwnership);
+        status = NcmBootFirmware(resources->bootDma, pci, &resources->bhiIo,
+                                 &resources->window, stopFlag, pdo,
+                                 &resources->contexts, dump->mhi,
+                                 dump->attempts[0], rddm);
+    } else {
+        dump->attempts[0][NcmAttemptStatus] = (ULONG)status;
+    }
     if (NT_SUCCESS(status) && status != STATUS_SUCCESS)
         status = STATUS_DEVICE_NOT_READY;
     bootFlags = dump->attempts[0][NcmAttemptFlags];
@@ -6775,12 +6950,22 @@ static NTSTATUS NcmAssociateStation(NcmIpcrDiagnosticWorker *worker)
     attempt->dot11Status = MAXULONG;
     attempt->cleanupStatus = STATUS_DEVICE_NOT_READY;
     RtlZeroMemory(&resources->stationPeer, sizeof(resources->stationPeer));
-    if (!resources->ce1ServiceReady ||
-        NcmWmiBuildStaVdevStart(start, NcmWmiVdevStartWords,
-                                 rules, rulesBytes,
-                                 target->frequency, target->vht80.centerMhz,
-                                 target->beaconInterval, 1, 2) ||
-        NcmWmiBuildPeerCreate(create, RTL_NUMBER_OF(create), target->bssid)) {
+    if (!resources->ce1ServiceReady) {
+        NcmTraceWdi(NcmTraceConnectPreflight, (ULONG)STATUS_NOT_SUPPORTED, 1);
+        attempt->exchangeStatus = STATUS_NOT_SUPPORTED;
+        attempt->cleanupStatus = STATUS_SUCCESS;
+        return STATUS_NOT_SUPPORTED;
+    }
+    if (NcmWmiBuildStaVdevStart(start, NcmWmiVdevStartWords,
+                                rules, rulesBytes, target->frequency,
+                                target->vht80.centerMhz, target->beaconInterval, 1, 2)) {
+        NcmTraceWdi(NcmTraceConnectPreflight, (ULONG)STATUS_NOT_SUPPORTED, 2);
+        attempt->exchangeStatus = STATUS_NOT_SUPPORTED;
+        attempt->cleanupStatus = STATUS_SUCCESS;
+        return STATUS_NOT_SUPPORTED;
+    }
+    if (NcmWmiBuildPeerCreate(create, RTL_NUMBER_OF(create), target->bssid)) {
+        NcmTraceWdi(NcmTraceConnectPreflight, (ULONG)STATUS_NOT_SUPPORTED, 3);
         attempt->exchangeStatus = STATUS_NOT_SUPPORTED;
         attempt->cleanupStatus = STATUS_SUCCESS;
         return STATUS_NOT_SUPPORTED;

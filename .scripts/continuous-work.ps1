@@ -59,10 +59,31 @@ function Wait-ForInternet {
     }
 }
 
+function Get-BootState {
+    try {
+        $boot = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+        $devices = @(Get-PnpDevice -PresentOnly -ErrorAction Stop |
+            Where-Object InstanceId -like 'PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B*')
+        $summary = @(
+            "Último boot: $($boot.ToString('o'))."
+            "Endpoints PCIe NCM865 presentes: $($devices.Count)."
+        )
+        foreach ($device in $devices) {
+            $properties = Get-PnpDeviceProperty -InstanceId $device.InstanceId -ErrorAction Stop `
+                -KeyName 'DEVPKEY_Device_ProblemCode','DEVPKEY_Device_DriverVersion'
+            $problem = ($properties | Where-Object KeyName -eq 'DEVPKEY_Device_ProblemCode').Data
+            $version = ($properties | Where-Object KeyName -eq 'DEVPKEY_Device_DriverVersion').Data
+            $summary += "NCM865: Código PnP $problem, versão $version."
+        }
+        return $summary -join ' '
+    } catch {
+        return 'A coleta inicial de PnP falhou. Verifique presença PCIe, Código PnP e versão diretamente.'
+    }
+}
+
 $errors = 0
-$loops = 0
+$followUp = $false
 while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
-    $loops++
 
     # Aguarda a rede antes de chamar o Codex
     if (-not (Wait-ForInternet -RetryIntervalSeconds 10)) {
@@ -75,10 +96,24 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
         Remove-Item -LiteralPath $LastMessagePath -ErrorAction Stop
     }
 
+    $bootState = Get-BootState
+    Write-Host $bootState
+    $prompt = @(
+        'Continue executando as tarefas pendentes de PLAN.md conforme AGENTS.md e .codex/WORKFLOW.md.'
+        "Estado coletado pela automação: $bootState"
+        'Siga da coleta até a próxima ação autorizada. Se o endpoint estiver presente com erro de PnP, leia as métricas de abertura do driver e diagnostique a falha antes de avaliar a WLAN.'
+        'Se o plano exigir um reinício, registre o handoff e use .scripts/restart-driver-cycle.ps1 conforme o fluxo. Se um comando falhar, corrija e retome a etapa. Se houver dependência externa comprovada, registre-a em PORT.md e use a linha de encerramento exata do fluxo.'
+    ) -join ' '
+    if ($followUp) {
+        $prompt += ' O último turno terminou com o plano em aberto sem indicar o reinício ou uma dependência externa. Retome a partir do diagnóstico anterior e execute a próxima ação autorizada, ou registre o bloqueio concreto.'
+    }
     # Como você está compilando/instalando driver, note o uso de danger-full-access se o Codex precisar rodar pnputil/devcon
     # Toda saída, pensamento, comandos, etc, incluindo erro, vão para saída 2
-    & $codexCommand exec --dangerously-bypass-approvals-and-sandbox resume $SessionId `
-        --output-last-message $LastMessagePath ` "Continue executando as tarefas pendentes de PLAN.md conforme AGENTS.md e .codex/WORKFLOW.md."
+    # O próprio subprocesso não pode abrir o Ghidra e bloquear o reinício.
+    & $codexCommand exec --dangerously-bypass-approvals-and-sandbox `
+        -c 'mcp_servers.ghidra.enabled=false' resume $SessionId `
+        --output-last-message $LastMessagePath `
+        $prompt
         # 1>$null  2>output.log
 
     if ($LASTEXITCODE -ne 0) {
@@ -92,7 +127,6 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
         Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Codex encerrou com erro (código $LASTEXITCODE). Aguardando 30s antes de retomar..." -ForegroundColor Yellow
         Start-Sleep -Seconds 30
     } else {
-
         $errors = 0
         if (Test-Path -LiteralPath $FinishedPath -PathType Leaf) {
             break
@@ -113,12 +147,12 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
             }
         }
 
-        if ($loops -ge 10) {
-            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Codex executou em loop por 10x sem conseguir terminar. Processo encerrado..." -ForegroundColor Yellow
-            exit 1
+        if ($followUp) {
+            Write-Warning 'O Codex concluiu a retomada sem confirmar reinício, conclusão ou dependência externa. A tarefa terminou com resultado inconclusivo.'
+            exit 2
         }
-
-        Start-Sleep -Seconds 10
+        Write-Warning 'O turno terminou com o plano em aberto. Retomando uma vez na mesma sessão.'
+        $followUp = $true
     }
 }
 
