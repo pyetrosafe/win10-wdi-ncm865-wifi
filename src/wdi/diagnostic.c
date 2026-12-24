@@ -1487,7 +1487,8 @@ static VOID NcmWdiStationDatapathRecord(PVOID context, NcmStationStatistic stati
     KeReleaseSpinLock(&adapter->portLock, irql);
 }
 
-static VOID NcmWdiStationDisassociated(PVOID context, const UCHAR bssid[6], ULONG reason)
+static VOID NcmWdiStationDisassociated(PVOID context, const UCHAR bssid[6], ULONG reason,
+                                      ULONG cause, NTSTATUS triggerStatus)
 {
     NcmAdapter *adapter = context;
     NDIS_STATUS_INDICATION indication = {0};
@@ -1495,15 +1496,33 @@ static VOID NcmWdiStationDisassociated(PVOID context, const UCHAR bssid[6], ULON
     UCHAR bytes[sizeof(header) + NcmWdiDisassociationBytes];
     KIRQL irql;
     BOOLEAN portActive;
+    HANDLE metricsKey = NULL;
 
     KeAcquireSpinLock(&adapter->portLock, &irql);
     portActive = adapter->portActive && !adapter->portClosing;
+    if (portActive && adapter->session)
+        metricsKey = adapter->session->metricsKey;
     adapter->stationStatisticsActive = FALSE;
     RtlZeroMemory(adapter->stationStatisticsPeer, sizeof(adapter->stationStatisticsPeer));
     KeReleaseSpinLock(&adapter->portLock, irql);
     if (!portActive || NcmWdiBuildDisassociation(bytes + sizeof(header), NcmWdiDisassociationBytes,
                                                   bssid, reason))
         return;
+    if (metricsKey) {
+        // The session retains the key until this worker has joined.
+        UNICODE_STRING name = RTL_CONSTANT_STRING(L"Ncm865StationCloseRecord");
+        struct {
+            LARGE_INTEGER time;
+            ULONG revision, cause, status, reason;
+        } record = {0};
+        C_ASSERT(sizeof(record) == 24);
+        KeQuerySystemTime(&record.time);
+        record.revision = 1;
+        record.cause = cause;
+        record.status = (ULONG)triggerStatus;
+        record.reason = reason;
+        (void)ZwSetValueKey(metricsKey, &name, 0, REG_BINARY, &record, sizeof(record));
+    }
     RtlCopyMemory(bytes, &header, sizeof(header));
     indication.Header.Type = NDIS_OBJECT_TYPE_STATUS_INDICATION;
     indication.Header.Revision = NDIS_STATUS_INDICATION_REVISION_1;

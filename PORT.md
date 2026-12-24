@@ -1,5 +1,15 @@
 ## Estado Executivo Atual (Handoff)
 
+- **Diagnóstico v0.100.212, boot 17h38 de 23/12.** O registro da estação marcou causa 7, motivo WDI 7 e status 0 às 17:39:55, durante o segundo teste HTTPS. Essa causa só é usada no caminho da tarefa `OID_WDI_TASK_DISCONNECT`. O WLAN AutoConfig registrou parada da segurança no mesmo segundo e evento 8003 às 17:40:05. O coletor e os comandos do ciclo não pediram desconexão. A origem da solicitação acima da camada WDI continua em investigação. A repetição no mesmo boot passou em cinco sondas HTTPS durante 40 s sem novo fechamento.
+
+- **Retomada v0.100.212.** No próximo boot, verificar o driver carregado e capturar a pré-validação com `collect-ncm865-validation.ps1 -WcmTracePath <arquivo-novo-em-TEMP>`, além do log habitual. Se a desconexão voltar, cruzar o ETL do Windows Connection Manager, o evento WLAN 8003 e `station-close-record`. A série segue em 0/5. Confirmar detecção e conexão estável antes de iniciá-la. O cfbench segue pendente.
+
+- **Pré-validação v0.100.212.0 — boot 17:32:41 de 23/12.** PnP 0; OpenMetrics etapa 6/status 0, QMI 28/28 e `memReady=1`. Varredura encontrou Edi; WPA2-CCMP em 5745 MHz e duas sondas HTTPS vinculadas passaram. ETW observou peer-map 0x1e, sem perda nesta amostra. A versão nova inicia uma bateria limpa em 0/5 após o intervalo de dois minutos.
+
+- **v0.100.212 — diagnóstico de desconexão em hardware (23/12).** Instalada no boot de 16h45, hash conferido, PnP 0, abertura etapa 6/status 0, QMI 28/28, `memReady=1` e cinco redes visíveis. A desconexão controlada pelo Windows gravou causa 7, status 0 e motivo WDI 7. O coletor leu o registro após reconectar em WPA2-CCMP e confirmar duas sondas HTTPS vinculadas. A queda espontânea ainda não foi capturada.
+
+- **Próximo boot.** Encerrar normalmente o Ghidra MCP deste CLI antes de reiniciar. No próximo logon, testar primeiro a v0.100.212 já instalada, conferir versão/hash, PnP, varredura, WPA2 e HTTPS. Em caso de desconexão, correlacionar `station-close-record` e `station-close-cause` com o horário do evento WLAN 8003. A bateria da v211 foi interrompida em 2/5. Uma nova série começa em 0/5 após a pré-validação da v212. O cfbench segue pendente.
+
 - **Reconexão após reboot 3/5 reprovado (23/12).** WLAN AutoConfig registrou desconexão iniciada pelo driver às 16:47:06. Nova conexão terminou em WPA2-CCMP e duas sondas HTTPS vinculadas passaram; ETW mostrou peer-map 0x1e e nenhum `station-peer-lost`. A falha não se reproduziu durante essa reconexão, mas o boot permanece reprovado. Próxima etapa: instrumentar o fechamento/desconexão do link para identificar a causa antes de nova bateria.
 
 - **Reboot 2/5 — boot 16:38:05 de 23/12, v0.100.211.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28, `memReady=1`. Edi visível, conexão WPA2-CCMP e HTTPS vinculado passaram. Peer map 0x1e sem perda. Próximo reboot 3/5 após dois minutos. Progresso: 2/5.
@@ -65,6 +75,8 @@
 
 - **v0.100.198 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 173,33/230,34 Mbps e 3/5/178 ms, USB 335,10/320,88 Mbps e 4/108/171 ms. Consulta ativa sem redução da mediana até a primeira conclusão.
 
+## Handoff anterior
+
 - **v0.100.197 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 214,72/223,28 Mbps e 3/7/228 ms, USB 335,85/320,67 Mbps e 4/89/153 ms. Duas séries sem passagens ou esperas na fila TX acima de 50 ms.
 
 - **v0.100.196 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 54,58/232,78 Mbps e 3/12/182 ms, USB 338,06/319,98 Mbps e 4/113/186 ms. As 95 passagens TX acima de 50 ms sob carga não tiveram evento de drenagem em lote.
@@ -78,8 +90,6 @@
 - **v0.100.192 em hardware:** hash correspondente, PnP 0, uma rede visível, WPA2 e HTTPS. NCM865 66,95/209,62 Mbps e 3/10/275 ms. USB 337,85/319,74 Mbps e 5/116/119 ms. Sem evidência de benefício ao retirar SGI80.
 
 - **v0.100.191 em hardware:** PnP 0, hash correspondente, cinco redes, WPA2 e HTTPS. NCM865 56,13/214,87 Mbps e 3/8/229 ms. USB 337,93/322,46 Mbps e 5/130/148 ms. Todos os descartes por repetição nas sondas tinham Retry.
-
-## Handoff anterior
 
 - **v0.100.190 em hardware:** PnP 0, hash correspondente, cinco redes, WPA2 e HTTPS. NCM865 48,53/206,26 Mbps e 3/11/226 ms. USB 336,67/320,56 Mbps e 4/105/167 ms. A contagem de aceitação WDI coincidiu com a fila do TAL nas três fases.
 
@@ -2868,3 +2878,9 @@ Após as medições, a v0.100.203.0 continuou ativa com PnP 0, uma rede visível
 - **Reboot 5/5 — boot 14:29:30, v0.100.211.0: reprovado.** PnP 0, abertura etapa 6, QMI 28/28, memReady=1; Edi visível e WPA2-CCMP associada. A sonda HTTPS vinculada falhou no segundo sample; htt-peer-event observou novamente tipo 0x1e, sem station-peer-lost no filtro coletado. O ciclo v211 terminou em 3/5 aprovados de cinco tentativas; não marcar a bateria completa. Investigar a queda de conectividade intermitente antes de nova sequência.
 
 - **Reboot 3/5 — boot 16:45:15 de 23/12, v0.100.211.0: reprovado.** PnP e abertura passaram; Edi visível e WPA2-CCMP associou. A sonda HTTPS vinculada falhou após a primeira amostra passar; peer-map 0x1e sem evento peer-lost no recorte. Interromper bateria em 2/5 aprovados; reconectar e investigar a desconexão transitória antes de novo reboot.
+
+- **v0.100.212 — fechamento da estação.** O ETW registra o status que disparou o fechamento e a causa antes da limpeza. A indicação WDI guarda horário UTC, causa, status e motivo no registro do dispositivo, sem dados do perfil ou do peer. Causas 1–10, respectivamente: unmap, timeout de autorização, TX ainda em voo, descarte do TX final, falha de autorização, remoção do vínculo par a par, desconexão solicitada pelo host, exclusão pelo host, reset pelo host e saída do worker. O coletor lê o registro do boot em curso mesmo quando a associação falha. Build WDK, leitor ETW, InfVerif, catálogo, assinatura de teste, hashes dos insumos da v211 e 29 testes passaram. A desconexão controlada da v212 produziu causa 7 e motivo WDI 7, e a recuperação passou em duas sondas HTTPS vinculadas. Ainda falta observar a queda espontânea com a nova telemetria.
+
+- **Reboot 1/5 — boot 17:38:14 de 23/12, v0.100.212.0: reprovado.** PnP e abertura passaram; Edi visível e WPA2-CCMP associou. A primeira sonda passou, a segunda falhou. A captura não registrou station-peer-lost nem peer-unmap; a sequência de v212 fica interrompida em 0/5 e exige diagnóstico do fechamento do link.
+
+- **Revisão do reboot das 17h38.** A coleta preservou o registro do fechamento às 17:39:55.006 com causa 7, status 0 e motivo 7. A sonda HTTPS iniciada depois da espera de cinco segundos falhou às 17:40:02.994, enquanto o WLAN ainda indicava associação. A segurança WLAN parou às 17:39:55 e o evento 8003 apareceu às 17:40:05. A repetição de associação com o provedor WCM ativo passou aos 4, 10, 20, 30 e 40 segundos e não atualizou o registro de fechamento. O coletor com `-WcmTracePath` gerou ETL privado e encerrou a sessão de rastreamento com retorno 0 em um ensaio com duas sondas HTTPS aprovadas. A próxima tentativa deve capturar o WCM enquanto a validação roda após o boot. [Contrato da tarefa de desconexão WDI](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/oid-wdi-task-disconnect)

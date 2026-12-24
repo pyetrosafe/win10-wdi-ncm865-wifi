@@ -134,7 +134,7 @@ static VOID WINAPI OnEvent(PEVENT_RECORD event)
         "station-rx-submit", "station-rx-refill", "station-vht-ampdu", "station-vht-sgi80",
         "station-tx-queue-age", "station-vht-mcs", "station-rx-validate",
         "station-rx-discard", "station-rx-ring", "station-rx-indication", "station-rx-retry",
-        "station-tx-drain", "session-worker-exit"
+        "station-tx-drain", "session-worker-exit", "station-close-cause"
     };
     ULONG values[2];
     USHORT id = event->EventHeader.EventDescriptor.Id;

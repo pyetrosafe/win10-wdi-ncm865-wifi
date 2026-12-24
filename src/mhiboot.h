@@ -75,7 +75,8 @@ typedef enum {
     NcmTraceStationRxIndication,
     NcmTraceStationRxRetry,
     NcmTraceStationTxDrain,
-    NcmTraceSessionWorkerExit
+    NcmTraceSessionWorkerExit,
+    NcmTraceStationCloseCause
 } NcmWdiTraceEvent;
 
 // Scalar diagnostics only. Never pass an SSID, MAC, or packet buffer.
@@ -713,7 +714,8 @@ typedef struct {
     VOID (*authorize)(PVOID context);
     VOID (*record)(PVOID context, NcmStationStatistic statistic);
     NDIS_STATUS (*stop)(PVOID context);
-    VOID (*disconnected)(PVOID context, const UCHAR bssid[6], ULONG reason);
+    VOID (*disconnected)(PVOID context, const UCHAR bssid[6], ULONG reason,
+                         ULONG cause, NTSTATUS triggerStatus);
 } NcmWmiStationDatapath;
 typedef enum {
     NcmStationCreate,

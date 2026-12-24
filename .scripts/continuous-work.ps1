@@ -107,6 +107,8 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
     if ($followUp) {
         $prompt += ' O último turno terminou com o plano em aberto sem indicar o reinício ou uma dependência externa. Retome a partir do diagnóstico anterior e execute a próxima ação autorizada, ou registre o bloqueio concreto.'
     }
+    $checkpoint = git log -1 --format=%H -- PORT.md PLAN.md src
+    if ($LASTEXITCODE -ne 0) { $checkpoint = $null }
     # Como você está compilando/instalando driver, note o uso de danger-full-access se o Codex precisar rodar pnputil/devcon
     # Toda saída, pensamento, comandos, etc, incluindo erro, vão para saída 2
     # O próprio subprocesso não pode abrir o Ghidra e bloquear o reinício.
@@ -156,8 +158,15 @@ while (-not (Test-Path -LiteralPath $FinishedPath -PathType Leaf)) {
             }
         }
 
+        $updatedCheckpoint = git log -1 --format=%H -- PORT.md PLAN.md src
+        if ($LASTEXITCODE -eq 0 -and $checkpoint -and $updatedCheckpoint -and
+            $updatedCheckpoint -ne $checkpoint) {
+            $followUp = $false
+            Write-Host 'O turno registrou progresso em commit. Continuando na mesma sessão.' -ForegroundColor Cyan
+            continue
+        }
         if ($followUp) {
-            Write-Warning 'O Codex concluiu a retomada sem confirmar reinício, conclusão ou dependência externa. A tarefa terminou com resultado inconclusivo.'
+            Write-Warning 'Dois turnos seguidos sem novo commit, conclusão, reinício ou dependência externa. O Agendador pode tentar novamente.'
             exit 2
         }
         Write-Warning 'O turno terminou com o plano em aberto. Retomando uma vez na mesma sessão.'

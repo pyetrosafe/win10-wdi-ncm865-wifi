@@ -5,7 +5,8 @@ param(
     [string]$ReaderPath,
     [string]$ProbePath,
     [string]$StartupTask,
-    [switch]$CheckOnce
+    [switch]$CheckOnce,
+    [string]$WcmTracePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,22 @@ function Record([string]$Line) {
     Add-Content -LiteralPath $LogPath -Value ((Get-Date).ToString('o') + ' ' + $Line)
 }
 
+$wcmSession = $null
 try {
+    if ($WcmTracePath) {
+        $tracePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WcmTracePath)
+        if (Test-Path -LiteralPath $tracePath) {
+            Record 'wcm-trace-error=existing-file'
+            exit 1
+        }
+        $traceName = 'Ncm865Wcm-' + [guid]::NewGuid().ToString('N')
+        & logman.exe start $traceName -ets -o $tracePath -f bincirc -max 32 -p Microsoft-Windows-Wcmsvc 0xffffffffffffffff 5 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Record "wcm-trace-start=$LASTEXITCODE"
+            exit 1
+        }
+        $wcmSession = $traceName
+    }
     $deadline = (Get-Date).AddMinutes(3)
     $adapter = $null
     do {
@@ -93,7 +109,7 @@ try {
         Record "target-visible=$visible"
         if ($visible) {
             & $ReaderPath --connect-wpp $guid $Profile | Where-Object {
-                $_ -match '^(session-worker-exit|WlanConnect|connect-oid|connect-preflight|connect-complete|htt-peer-event|station-key|station-authorize|tal-peer-stop|station-link-closed|station-peer-lost|station-tx-completed|station-tx-release|station-tx-prepare|station-tx-bank|station-tx-stats|station-ht20-sgi|tal-send)\b'
+                $_ -match '^(session-worker-exit|WlanConnect|connect-oid|connect-preflight|connect-complete|htt-peer-event|station-key|station-authorize|tal-peer-stop|station-link-closed|station-close-cause|station-peer-lost|station-tx-completed|station-tx-release|station-tx-prepare|station-tx-bank|station-tx-stats|station-ht20-sgi|tal-send)\b'
             } | ForEach-Object { Record $_ }
             $state = & $ReaderPath --connected $guid $Profile
             $connected = $LASTEXITCODE -eq 0
@@ -134,4 +150,33 @@ try {
 } catch {
     Record ('collection-error=' + $_.Exception.GetType().Name)
     exit 1
+} finally {
+    if ($wcmSession) {
+        & logman.exe stop $wcmSession -ets | Out-Null
+        Record "wcm-trace-stop=$LASTEXITCODE"
+    }
+    if ($adapter -and $key) {
+        $stationClose = $null
+        $deviceParameters = Get-Item -LiteralPath $key -ErrorAction SilentlyContinue
+        if ($deviceParameters) {
+            try {
+                $stationClose = $deviceParameters.GetValue('Ncm865StationCloseRecord')
+            } finally {
+                $deviceParameters.Dispose()
+            }
+        }
+        if ($stationClose -is [byte[]] -and $stationClose.Length -eq 24 -and
+            [BitConverter]::ToUInt32($stationClose, 8) -eq 1) {
+            $time = [BitConverter]::ToInt64($stationClose, 0)
+            if ($time -gt 0 -and $time -le [DateTime]::MaxValue.ToFileTimeUtc()) {
+                $occurred = [DateTime]::FromFileTimeUtc($time)
+                $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime()
+                if ($occurred -ge $boot) {
+                    Record ('station-close-record={0:o} cause={1} status=0x{2:x8} reason={3}' -f $occurred,
+                        [BitConverter]::ToUInt32($stationClose, 12), [BitConverter]::ToUInt32($stationClose, 16),
+                        [BitConverter]::ToUInt32($stationClose, 20))
+                }
+            }
+        }
+    }
 }

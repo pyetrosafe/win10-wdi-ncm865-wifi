@@ -6699,19 +6699,34 @@ static NTSTATUS NcmCloseFirmwareLink(NcmIpcrDiagnosticWorker *worker, const UCHA
     return status;
 }
 
+typedef enum {
+    NcmStationClosePeerUnmap = 1,
+    NcmStationCloseAuthorizationTimeout,
+    NcmStationCloseTxInFlight,
+    NcmStationCloseFinalTxDiscarded,
+    NcmStationCloseAuthorizationFailed,
+    NcmStationClosePairwiseRemoved,
+    NcmStationCloseHostDisconnect,
+    NcmStationCloseHostDelete,
+    NcmStationCloseHostReset,
+    NcmStationCloseWorkerExit
+} NcmStationCloseCause;
+
 static NTSTATUS NcmCloseStationLink(NcmIpcrDiagnosticWorker *worker, ULONG reason,
-                                    BOOLEAN firmwareCanStop)
+                                    BOOLEAN firmwareCanStop, NcmStationCloseCause cause,
+                                    NTSTATUS triggerStatus)
 {
     NcmStationLink *link = &worker->link;
     NDIS_STATUS peerStatus;
     NTSTATUS status = STATUS_SUCCESS;
     if (!link->datapath)
         return STATUS_SUCCESS;
+    NcmTraceWdi(NcmTraceStationCloseCause, (ULONG)triggerStatus, cause);
     peerStatus = link->datapath->stop(link->context);
     NcmTraceWdi(NcmTraceTalPeerStop, (ULONG)peerStatus, 0);
     if (firmwareCanStop)
         status = NcmCloseFirmwareLink(worker, link->bssid, link->peerId, TRUE, TRUE);
-    link->datapath->disconnected(link->context, link->bssid, reason);
+    link->datapath->disconnected(link->context, link->bssid, reason, cause, triggerStatus);
     RtlSecureZeroMemory(link, sizeof(*link));
     RtlZeroMemory(&worker->resources->stationPeer, sizeof(worker->resources->stationPeer));
     NcmTraceWdi(NcmTraceStationLinkClosed, (ULONG)status, reason);
@@ -6732,10 +6747,12 @@ static NTSTATUS NcmMaintainStationLink(NcmIpcrDiagnosticWorker *worker)
         return STATUS_SUCCESS;
     if (worker->resources->stationPeer.unmapped) {
         NcmTraceWdi(NcmTraceStationPeerLost, 0, 0);
-        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE);
+        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE,
+                                   NcmStationClosePeerUnmap, STATUS_SUCCESS);
     }
     if (!link->authorized && KeQueryInterruptTime() >= link->deadline)
-        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE);
+        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE,
+                                   NcmStationCloseAuthorizationTimeout, STATUS_IO_TIMEOUT);
     tx.worker = worker;
     tx.peerId = link->peerId;
     if (link->authorized)
@@ -6748,14 +6765,16 @@ static NTSTATUS NcmMaintainStationLink(NcmIpcrDiagnosticWorker *worker)
         NcmTraceWdi(NcmTraceStationTxService, (ULONG)min(elapsedUs, MAXULONG), submitted);
     }
     if (tx.inFlight) {
-        (void)NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, FALSE);
+        (void)NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, FALSE,
+                                  NcmStationCloseTxInFlight, tx.status);
         return tx.status;
     }
     // A matching completion reclaimed the DMA buffer. The final response
     // was discarded, so the controlled port cannot open for this attempt.
     if (tx.finalDiscarded) {
         NcmCollectStationTxStats(worker, 1);
-        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE);
+        return NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE,
+                                   NcmStationCloseFinalTxDiscarded, tx.status);
     }
     if (!link->authorized && link->finalResponseSent &&
         (link->installedKeys & 1u) && (link->installedKeys & 0x1eu)) {
@@ -6764,7 +6783,8 @@ static NTSTATUS NcmMaintainStationLink(NcmIpcrDiagnosticWorker *worker)
             status = STATUS_NETWORK_UNREACHABLE;
         NcmTraceWdi(NcmTraceStationAuthorize, (ULONG)status, 0);
         if (status != STATUS_SUCCESS) {
-            (void)NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, FALSE);
+            (void)NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, FALSE,
+                                      NcmStationCloseAuthorizationFailed, status);
             return status;
         }
         link->authorized = TRUE;
@@ -6893,7 +6913,8 @@ static NTSTATUS NcmIpcrWorkerServiceKeys(NcmIpcrDiagnosticWorker *worker)
         status = STATUS_CANCELLED;
     NcmIpcrWorkerCompleteKeys(worker, status);
     if (transport == STATUS_SUCCESS && pairwiseRemoved)
-        return NcmCloseStationLink(worker, NcmStationDisassociatedByHost, TRUE);
+        return NcmCloseStationLink(worker, NcmStationDisassociatedByHost, TRUE,
+                                   NcmStationClosePairwiseRemoved, status);
     return transport;
 }
 
@@ -7317,8 +7338,10 @@ static NTSTATUS NcmIpcrWorkerServiceStation(NcmIpcrDiagnosticWorker *worker)
         return STATUS_SUCCESS;
     }
     if (task == NcmStationDelete || task == NcmStationReset || task == NcmStationDisconnect) {
+        NcmStationCloseCause cause = task == NcmStationDelete ? NcmStationCloseHostDelete :
+            task == NcmStationReset ? NcmStationCloseHostReset : NcmStationCloseHostDisconnect;
         status = NcmCloseStationLink(worker, task == NcmStationReset ? NcmStationDisassociatedByReset :
-                                         NcmStationDisassociatedByHost, TRUE);
+                                         NcmStationDisassociatedByHost, TRUE, cause, STATUS_SUCCESS);
         if (status != STATUS_SUCCESS || task == NcmStationDisconnect) {
             NcmIpcrWorkerCompleteStation(worker, status, status != STATUS_SUCCESS);
             return status;
@@ -7447,7 +7470,8 @@ static VOID NcmIpcrDiagnosticThread(PVOID context)
             break;
         if (worker->link.datapath && worker->resources->stationPeer.unmapped) {
             NcmTraceWdi(NcmTraceStationPeerLost, 0, 0);
-            status = NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE);
+            status = NcmCloseStationLink(worker, NcmStationDisassociatedUnableToMaintain, TRUE,
+                                         NcmStationClosePeerUnmap, STATUS_SUCCESS);
             if (status != STATUS_SUCCESS)
                 break;
         }
@@ -7484,7 +7508,8 @@ static VOID NcmIpcrDiagnosticThread(PVOID context)
         if (status != STATUS_TIMEOUT)
             break;
     }
-    (void)NcmCloseStationLink(worker, NcmStationDisassociatedByReset, FALSE);
+    (void)NcmCloseStationLink(worker, NcmStationDisassociatedByReset, FALSE,
+                              NcmStationCloseWorkerExit, status);
     NcmIpcrWorkerCompleteStation(worker, status == STATUS_SUCCESS
                                   ? STATUS_CANCELLED : status, TRUE);
     NcmIpcrWorkerCompleteKeys(worker, status == STATUS_SUCCESS ? STATUS_CANCELLED : status);
