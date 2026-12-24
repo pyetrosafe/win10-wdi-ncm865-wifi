@@ -26,6 +26,12 @@ Calcule a referência a partir de três rodadas novas do ensaio em avaliação, 
 
 **Referência do ensaio Firefox em 19/12:** 337,78/260,89 Mbps e 5/86/77 ms, mediana de três rodadas feitas após o bloco da NCM865.
 
+2026-12-23 23:34:34 | 337,09 | 311,67 | 5 | 80 | 65 | Life Tecnologia (Marília) | Firefox 162.0.2 | rádio do telefone não aferido
+2026-12-23 23:35:17 | 336,57 | 309,86 | 5 | 82 | 64 | Life Tecnologia (Marília) | Firefox 162.0.2 | rádio do telefone não aferido
+2026-12-23 23:36:00 | 337,13 | 306,95 | 5 | 83 | 65 | Life Tecnologia (Marília) | Firefox 162.0.2 | rádio do telefone não aferido
+
+**Referência do ensaio Firefox em 23/12:** 337,09/309,86 Mbps e 5/82/65 ms. Três rodadas imediatamente após o bloco da NCM865, com saída verificada por rota e conexões TCP.
+
 ## Versões -> métricas da NCM865
 
 `versão | data | download_mbps | upload_mbps | idle_ms | download_ms | upload_ms | rodadas | servidor | navegador e versão | observação`
@@ -78,6 +84,7 @@ v0.100.203 | 2026-12-19 | 354,46 | 295,60 | 3 | 9 | 178 | 3 | Life Tecnologia (M
 
 v0.100.203 | 2026-12-19 | 415,23 | 324,04 | 4 | 12 | 64 | 3 | Life Tecnologia (Marília) | Firefox 162.0.1 | meta atingida; 122,9%/124,2% da vazão USB; latências abaixo da referência
 v0.100.203 | 2026-12-19 | 432,93 | 307,70 | 3 | 16 | 206 | 3 | Life Tecnologia (Marília) | Chrome 159.0.8154.108 | comparação de navegadores somente na NCM865
+v0.100.212 | 2026-12-23 | 334,28 | 326,33 | 3 | 8 | 64 | 3 | Life Tecnologia (Marília) | Firefox 162.0.2 | 99,2%/105,3% da vazão USB; latências abaixo da referência pareada
 
 ## Melhores resultados por métrica (entre as linhas acima)
 
@@ -99,3 +106,12 @@ Atenção: quase todos os extremos acima vêm de triagem de 1 rodada; use-os par
 | Tethering USB | 309,56 | 214,66 | 15,97 | 34,38 | 54,26 |
 
 A latência sob upload na NCM865 foi **194,43 / 54,50 / 50,43 ms** nas três rodadas. Este ensaio tem metodologia e destino diferentes do Speedtest Web. Consulte as [rodadas individuais](tests/SPEEDTEST_RESULTS.md).
+
+23/12/2026 · cfbench 0.4.0 · Cloudflare, IPv4 e sem coleta de metadados · NCM865 v0.100.212.0 · três rodadas por interface, com rota e conexões TCP verificadas.
+
+| Interface | Download (Mbps) | Upload (Mbps) | Ociosa (ms) | Sob download (ms) | Sob upload (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NCM865 | 436,95 | 303,19 | 18,94 | 35,60 | 69,22 |
+| Tethering USB | 325,22 | 249,40 | 16,25 | 42,73 | 19,33 |
+
+No comparativo com a v0.100.203, a mediana de download da NCM865 caiu 17,9% no cfbench e 19,5% no Speedtest Web. A v212 atingiu a meta pareada no Firefox com a referência USB da mesma sessão. O teste Web histórico usou Firefox 162.0.1 e o novo usou 162.0.2. As diferenças entre sessões não isolam o efeito do driver. [Rodadas individuais](tests/SPEEDTEST_RESULTS.md)

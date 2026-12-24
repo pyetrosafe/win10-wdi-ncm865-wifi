@@ -100,6 +100,13 @@ A suíte cobre, entre outros pontos, serialização WDI/WMI, associação e RSN,
 
 [`measure-ncm865-speedtest.ps1`](src/tools/measure-ncm865-speedtest.ps1) usa o Speedtest CLI da Ookla para medir download, upload e latência ociosa, sob download e sob upload. Informe `-ServerId` para fixar o servidor. Com `-ReferenceInterfaceIndex`, o script mede primeiro o adaptador de referência e depois a NCM865 no mesmo servidor. Cada resultado informa o índice do adaptador. O script confere o IPv4 de origem e só publica o par depois que as duas medições passam nas verificações. Use `Get-NetAdapter` para identificar o índice do tethering USB e `-SpeedtestPath` quando o executável estiver fora do `PATH`.
 
+[`measure-ncm865-performance.ps1`](src/tools/measure-ncm865-performance.ps1) executa três rodadas por interface. O modo `Firefox` usa Selenium e abre o Speedtest Web Multi em Life Tecnologia (Marília) sem janela. Use Firefox e Selenium instalados, ou informe o diretório do Selenium com `-SeleniumPath`. Em `Cfbench`, o script usa Cloudflare em IPv4 e aceita `-CfbenchPath`. Execute em PowerShell elevado, com a NCM865 e o tethering ativos. O script confere rota e conexões TCP e restaura as métricas IPv4 ao terminar.
+
+```powershell
+.\src\tools\measure-ncm865-performance.ps1 -ReferenceInterfaceIndex $indiceUsb -Tool Firefox
+.\src\tools\measure-ncm865-performance.ps1 -ReferenceInterfaceIndex $indiceUsb -Tool Cfbench
+```
+
 ### Empacotamento de teste
 
 [`src/package.cmd`](src/package.cmd) reúne o binário, o INF, o firmware WLAN, os dados da placa, o microcódigo PHY e a base regulatória PCI. O modo `test` usa um certificado de desenvolvimento e escreve por padrão em `src/build/current-test/`.

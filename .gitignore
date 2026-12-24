@@ -118,6 +118,7 @@ desktop.ini
 /.scripts/agent-cooldowns.json
 /.scripts/codex-session.local
 /last-message-codex-exec.txt
+powershell auto call.md
 
 # Pacote de referência e captura bruta do teste de conexão
 /Qualcomm NCM865 WIFI Drivers_3.1.0.1430/

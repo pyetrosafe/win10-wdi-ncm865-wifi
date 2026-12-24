@@ -106,3 +106,29 @@ Cliente nativo cfbench 0.4.0 contra a Cloudflare em IPv4/HTTP 1.1. Rodadas compl
 | Tethering USB | 1 | 318,64 | 187,64 | 16,08 | 37,24 | 23,86 |
 | Tethering USB | 2 | 298,56 | 214,66 | 15,97 | 34,38 | 81,93 |
 | Tethering USB | 3 | 309,56 | 260,26 | 15,88 | 31,09 | 54,26 |
+
+## Firefox sem janela — v0.100.212 — 23/12/2026
+
+Speedtest Web Multi em Life Tecnologia (Marília), Firefox 162.0.2 e um perfil novo por rodada. O bloco USB seguiu o da NCM865. A rota IPv4 e sete conexões TCP ao servidor confirmaram a interface de saída em todas as rodadas. O rádio do telefone não foi aferido.
+
+| Interface | Horário local | Download (Mbps) | Upload (Mbps) | Ociosa (ms) | Sob download (ms) | Sob upload (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| NCM865 | 23:32:26 | 334,28 | 326,33 | 4 | 8 | 63 |
+| NCM865 | 23:33:08 | 279,41 | 325,68 | 3 | 5 | 64 |
+| NCM865 | 23:33:51 | 488,30 | 328,33 | 3 | 32 | 64 |
+| Tethering USB | 23:34:34 | 337,09 | 311,67 | 5 | 80 | 65 |
+| Tethering USB | 23:35:17 | 336,57 | 309,86 | 5 | 82 | 64 |
+| Tethering USB | 23:36:00 | 337,13 | 306,95 | 5 | 83 | 65 |
+
+## cfbench — v0.100.212 — 23/12/2026
+
+cfbench 0.4.0, Cloudflare, IPv4 e sem metadados. Cada rodada teve entre duas e três conexões TCP simultâneas confirmadas pela interface em teste, com a rota conferida.
+
+| Interface | Horário local | Download (Mbps) | Upload (Mbps) | Ociosa (ms) | Sob download (ms) | Sob upload (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| NCM865 | 23:36:37 | 436,95 | 303,19 | 18,94 | 35,60 | 161,02 |
+| NCM865 | 23:37:13 | 473,16 | 226,96 | 18,88 | 56,63 | 15,49 |
+| NCM865 | 23:37:36 | 423,56 | 326,33 | 20,16 | 28,92 | 69,22 |
+| Tethering USB | 23:38:21 | 328,04 | 219,38 | 15,61 | 42,73 | 19,33 |
+| Tethering USB | 23:39:04 | 325,22 | 249,40 | 16,29 | 41,59 | 19,10 |
+| Tethering USB | 23:39:29 | 323,09 | 299,01 | 16,25 | 44,21 | 85,75 |

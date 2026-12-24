@@ -37,7 +37,7 @@ $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Days 0) `
-    -RestartCount 3 `
+    -RestartCount 1 `
     -RestartInterval (New-TimeSpan -Minutes 1)
 
 if ($PSCmdlet.ShouldProcess($TaskName, 'Registrar a tarefa agendada')) {

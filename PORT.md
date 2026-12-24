@@ -1,6 +1,8 @@
 ## Estado Executivo Atual (Handoff)
 
-- **v0.100.212.0 — estabilidade validada em 5/5 reinícios de 23/12.** O último boot, às 22:50:34, voltou com PnP 0, abertura etapa 6/status 0, QMI 28/28 e `memReady=1`. Varredura, WPA2-CCMP e duas sondas HTTPS pela NCM865 passaram. Os dois itens de detecção estão concluídos. Falta comparar a velocidade e a latência da v212 no Speedtest Web Multi com a referência USB e repetir o diagnóstico com `cfbench` conforme `METRICS.md`.
+- **Plano concluído com a v0.100.212.0.** A bateria passou em 5/5. No Speedtest Web Multi com Firefox 162.0.2, a NCM865 atingiu 334,28/326,33 Mbps (99,2%/105,3% da referência USB) e 3/8/64 ms, abaixo dos 5/82/65 ms da referência. Os resultados também superam 250 Mbps em cada direção e ficam abaixo de 30/30/80 ms. O diagnóstico complementar com cfbench, o build e os 29 testes foram concluídos. As diferenças em relação à v203 permanecem registradas para comparação histórica. [Métricas](METRICS.md)
+
+- **v0.100.212.0 — estabilidade validada em 5/5 reinícios de 23/12.** O último boot, às 22:50:34, voltou com PnP 0, abertura etapa 6/status 0, QMI 28/28 e `memReady=1`. Varredura, WPA2-CCMP e duas sondas HTTPS pela NCM865 passaram. Os dois itens de detecção estão concluídos.
 
 - **Reboot 1/5 — boot 22:28:15 de 23/12, v0.100.212.0: aprovado.** PnP 0, abertura etapa 6/status 0, QMI 28/28, `memReady=1`. Varredura encontrou Edi; conexão WPA2-CCMP e duas sondas HTTPS vinculadas passaram. Peer-map 0x1e sem perda. Próximo reboot 2/5 após dois minutos. Progresso: 1/5.
 
@@ -73,6 +75,8 @@
 - **v0.100.203 instalada em 19/12.** Hash conferido, PnP 0, QMI 28/28, `memReady`, varredura com 104 indicações de BSS e cinco redes visíveis. A primeira associação WPA2-CCMP passou, seguida de uma consulta HTTPS vinculada e uma queda de conexão. Uma nova associação em 5 GHz, 802.11ac, canal 149 passou em cinco consultas HTTPS consecutivas vinculadas à NCM865. Build WDK, leitor ETW, catálogo, assinatura de teste e 29 testes passaram. O Windows carregou a versão sem reinício.
 - **Recuperação da sessão.** A v0.100.203 usa o teto A-MPDU da v0.100.201 e solicita recuperação do Windows via WDI quando o worker termina com a porta ativa fora do fechamento. O ETW registra `session-worker-exit` com o status final e se houve indicação de recuperação. Ainda falta observar uma saída inesperada em hardware e confirmar que a varredura retorna automaticamente. A aprovação de desempenho corresponde ao ensaio com Firefox registrado acima.
 
+## Handoff anterior
+
 - **v0.100.201 em hardware** com hash correspondente, PnP 0, cinco redes, WPA2 e HTTPS. NCM865 159,29/303,48 e 184,25/305,28 Mbps. USB 333,44/317,92 Mbps. Latência sob upload da placa de 216–217 ms.
 
 - **v0.100.200 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 205,73/247,81 Mbps e 3/6/179 ms, USB 339,42/321,65 Mbps e 11/105/157 ms. Sem perdas nas sondas ao gateway.
@@ -80,8 +84,6 @@
 - **v0.100.199 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. HT20 SGI e SGI80 registrados. NCM865 208,48/228,09 Mbps e 3/6/223 ms, USB 337,90/319,53 Mbps e 4/97/173 ms.
 
 - **v0.100.198 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 173,33/230,34 Mbps e 3/5/178 ms, USB 335,10/320,88 Mbps e 4/108/171 ms. Consulta ativa sem redução da mediana até a primeira conclusão.
-
-## Handoff anterior
 
 - **v0.100.197 em hardware:** hash correspondente, PnP 0, uma rede, WPA2 e HTTPS. NCM865 214,72/223,28 Mbps e 3/7/228 ms, USB 335,85/320,67 Mbps e 4/89/153 ms. Duas séries sem passagens ou esperas na fila TX acima de 50 ms.
 
